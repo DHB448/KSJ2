@@ -29,6 +29,8 @@ if hasattr(sys.stdout, "reconfigure"):
 UPSTREAM_URL = "https://raw.githubusercontent.com/ShanguiL/tvbox-multi/refs/heads/main/upstreams.json"
 # 预选仓清单：在 GitHub 上编辑这个文件即可固定保留自己想要的仓库
 PINNED_URL = "https://raw.githubusercontent.com/DHB448/KSJ2/main/pinned.json"
+# 黑名单：永久剔除的仓库写这里，以后每天生成都不会再出现
+BLOCKED_URL = "https://raw.githubusercontent.com/DHB448/KSJ2/main/blocked.json"
 PROXY_CANDIDATES = [
     "https://gh-proxy.org/",
     "https://gh-proxy.com/",
@@ -266,18 +268,18 @@ def deep_test(cand):
     return cand
 
 
-def load_pinned(proxy):
-    """读预选仓清单：优先读远端(方便网页上改)，读不到就用本地 pinned.json"""
+def load_list(remote_url, local_name, proxy):
+    """读 pinned.json / blocked.json：优先读远端(方便网页上改)，读不到就用本地同名文件"""
     raw = []
     try:
-        body, _, _ = http_get(delivery_url(PINNED_URL, proxy), timeout=20)
+        body, _, _ = http_get(delivery_url(remote_url, proxy), timeout=20)
         j = load_json(body)
         if isinstance(j, dict):
             raw = j.get("urls") or []
     except Exception:
         raw = []
     if not raw:
-        here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pinned.json")
+        here = os.path.join(os.path.dirname(os.path.abspath(__file__)), local_name)
         if os.path.isfile(here):
             try:
                 with open(here, "r", encoding="utf-8-sig") as f:
@@ -291,6 +293,30 @@ def load_pinned(proxy):
         elif isinstance(it, str) and it.startswith("http"):
             out.append({"url": it.strip(), "name": ""})
     return out
+
+
+def load_pinned(proxy):
+    return load_list(PINNED_URL, "pinned.json", proxy)
+
+
+def load_blocked(proxy):
+    return load_list(BLOCKED_URL, "blocked.json", proxy)
+
+
+def is_blocked(cand, blocked):
+    """被拉黑的仓库：地址相同、真实地址相同、或名字命中，都算"""
+    if not blocked:
+        return False
+    ck, cu, cn = cand.get("key", ""), cand.get("url", ""), (cand.get("name") or "")
+    for b in blocked:
+        bkey = origin_key(b["url"])
+        if ck and bkey and ck == bkey:
+            return True
+        if b["url"] and b["url"] in cu:
+            return True
+        if b["name"] and (b["name"] in cn or cn in b["name"]) and len(b["name"]) >= 2:
+            return True
+    return False
 
 
 # ---------------------------------------------------------------- 主流程
@@ -346,6 +372,12 @@ def main():
         cands.append({"url": u, "key": origin_key(u),
                       "name": (e["name"] or "").strip() or origin_key(u).rsplit("/", 1)[-1],
                       "origin": e["origin"]})
+    blocked = load_blocked(proxy)
+    if blocked:
+        before = len(cands)
+        cands = [c for c in cands if not is_blocked(c, blocked)]
+        print(f"[黑名单] {len(blocked)} 条规则，本次剔除候选 {before - len(cands)} 条")
+
     print(f"[3/5] 去重后待测 {len(cands)} 条源")
     if args.limit and args.limit < len(cands):
         cands = cands[: args.limit]
@@ -389,6 +421,9 @@ def main():
 
     # ---- 预选仓：无论测速排名如何，都固定排在前面
     pinned_raw = load_pinned(proxy)
+    if blocked:
+        pinned_raw = [p for p in pinned_raw if not is_blocked(
+            {"key": origin_key(delivery_url(p["url"], proxy)), "url": p["url"], "name": p["name"]}, blocked)]
     pins = []
     if pinned_raw:
         plist = []
@@ -436,6 +471,7 @@ def main():
         f"- 数据来源: ShanguiL/tvbox-multi → upstreams.json",
         f"- 测试源: {len(cands)} 个，可用: {len(alive)} 个，入选: {len(top)} 个",
         f"- 预选仓: {len(pins)} 个（固定排在最前，不参与排名）",
+        f"- 黑名单: {len(blocked)} 条规则（命中的源直接剔除）",
         f"- 加速前缀: {proxy or '无'}",
         "", "## 入选名单", "",
         "| # | 名称 | 下载速度 | 耗时 | 配置大小 | 点播站点 | 接口抽测 | 来源多仓 |",

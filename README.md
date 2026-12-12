@@ -26,6 +26,7 @@ https://raw.githubusercontent.com/DHB448/KSJ2/main/top15.json
 |------|------|
 | `probe.py` | 测速主程序：抓清单 → 展开多仓 → 逐个实测 → 输出 Top15 |
 | `pinned.json` | **预选仓清单**：自己固定保留的仓库写这里，每次都会排在最前面 |
+| `blocked.json` | **黑名单**：要永久剔除的仓库写这里，以后每天生成都不会再出现 |
 | `top15.json` | 生成结果，影视仓读取的就是这个文件 |
 | `report.md` | 本次测速报告：Top15 明细 + 全部可用源排行 |
 | `push_github.py` | 通过 GitHub API 把结果写回本仓库（无需安装 git） |
@@ -57,6 +58,28 @@ https://raw.githubusercontent.com/DHB448/KSJ2/main/pinned.json
 - 它们占 15 个名额：预选 3 个，剩下的 12 个就由测速自动补。
 - 最多建议 15 条以内；改完不用管，第二天定时任务自动生效（想马上生效就手动跑一次 `update_daily.ps1`）。
 - 每日更新只做「首次创建」保护，**不会覆盖你在网页上改过的 `pinned.json`**，放心改。
+
+## 黑名单（永久剔除某个仓库）
+
+遇到要验证码、要授权、内容不喜欢、加载失败的仓库，就加到 `blocked.json` 里永久拉黑：
+
+```
+https://raw.githubusercontent.com/DHB448/KSJ2/main/blocked.json
+```
+
+编辑方式同上（浏览器打开 → 铅笔 → 加一条 → Commit changes）：
+
+```json
+{
+  "urls": [
+    { "url": "https://要拉黑的仓库地址.json", "name": "仓库名" }
+  ]
+}
+```
+
+命中规则：**地址相同**、**真实地址相同**（换了加速前缀也能认出来）、**名字相同**三者之一就剔除。
+所以就算你不确定地址，只写 `"name": "小马"` 也能拦住同名仓库。拉黑后当天手动跑一次就生效，
+之后每天定时任务都不会再把它放回名单。
 
 ## 判定规则
 
