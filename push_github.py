@@ -21,7 +21,7 @@ if hasattr(sys.stdout, "reconfigure"):
 
 OWNER, REPO, BRANCH = "DHB448", "KSJ2", "main"
 FILES = ["probe.py", "top15.json", "report.md", "README.md", "push_github.py",
-         "update_daily.ps1", ".github/workflows/probe.yml"]
+         "update_daily.ps1"]
 CTX = ssl.create_default_context()
 CTX.check_hostname = False
 CTX.verify_mode = ssl.CERT_NONE
