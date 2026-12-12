@@ -25,10 +25,38 @@ https://raw.githubusercontent.com/DHB448/KSJ2/main/top15.json
 | 文件 | 作用 |
 |------|------|
 | `probe.py` | 测速主程序：抓清单 → 展开多仓 → 逐个实测 → 输出 Top15 |
+| `pinned.json` | **预选仓清单**：自己固定保留的仓库写这里，每次都会排在最前面 |
 | `top15.json` | 生成结果，影视仓读取的就是这个文件 |
 | `report.md` | 本次测速报告：Top15 明细 + 全部可用源排行 |
 | `push_github.py` | 通过 GitHub API 把结果写回本仓库（无需安装 git） |
 | `update_daily.ps1` | 每日任务入口：跑测速 + 推送 |
+
+## 预选仓（自己固定保留的仓库）
+
+以后想长期保留某个仓库（哪怕它某天测速没进前 15），就加到 `pinned.json` 里：
+
+```
+https://raw.githubusercontent.com/DHB448/KSJ2/main/pinned.json
+```
+
+**怎么加**：在浏览器打开上面这个地址（打不开就用 `https://gh-proxy.org/https://raw.githubusercontent.com/DHB448/KSJ2/main/pinned.json`）
+→ 右上角铅笔图标 → 在 `urls` 数组里加一条 → 点 **Commit changes**。格式：
+
+```json
+{
+  "urls": [
+    { "url": "https://你要保留的仓库地址.json", "name": "我的常用仓" },
+    { "url": "https://另一个仓库地址.json", "name": "备用仓" }
+  ]
+}
+```
+
+**规则**
+
+- 预选仓永远排在生成结果的最前面，名字带 📌，后面跟实测速度；万一打不开会标「离线」，但不会被删掉。
+- 它们占 15 个名额：预选 3 个，剩下的 12 个就由测速自动补。
+- 最多建议 15 条以内；改完不用管，第二天定时任务自动生效（想马上生效就手动跑一次 `update_daily.ps1`）。
+- 每日更新只做「首次创建」保护，**不会覆盖你在网页上改过的 `pinned.json`**，放心改。
 
 ## 判定规则
 

@@ -23,7 +23,9 @@ if hasattr(sys.stdout, "reconfigure"):
 
 OWNER, REPO, BRANCH = "DHB448", "KSJ2", "main"
 FILES = ["probe.py", "top15.json", "report.md", "README.md", "push_github.py",
-         "update_daily.ps1"]
+         "update_daily.ps1", "pinned.json"]
+# 这个文件只做"首次创建"，之后以网页上的内容为准，避免覆盖你自己加的预选仓
+CREATE_ONLY = {"pinned.json"}
 COMMIT_MSG = "chore: 每日测速更新 top15"
 CTX = ssl.create_default_context()
 CTX.check_hostname = False
@@ -98,7 +100,14 @@ def main():
         return
 
     remote, _ = remote_files(token)
-    diff = [p for p, c in changed.items() if remote.get(p) != c]
+    diff = []
+    for p, c in changed.items():
+        if remote.get(p) == c:
+            continue
+        if p in CREATE_ONLY and p in remote:
+            print(f"保留远端 {p}（只新建，不覆盖）")
+            continue
+        diff.append(p)
     if not diff:
         print("内容与远端一致，无需提交")
         return

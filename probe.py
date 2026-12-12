@@ -16,6 +16,7 @@ import argparse
 import collections
 import concurrent.futures as cf
 import json
+import os
 import ssl
 import sys
 import time
@@ -26,6 +27,8 @@ if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 UPSTREAM_URL = "https://raw.githubusercontent.com/ShanguiL/tvbox-multi/refs/heads/main/upstreams.json"
+# 预选仓清单：在 GitHub 上编辑这个文件即可固定保留自己想要的仓库
+PINNED_URL = "https://raw.githubusercontent.com/DHB448/KSJ2/main/pinned.json"
 PROXY_CANDIDATES = [
     "https://gh-proxy.org/",
     "https://gh-proxy.com/",
@@ -263,6 +266,33 @@ def deep_test(cand):
     return cand
 
 
+def load_pinned(proxy):
+    """读预选仓清单：优先读远端(方便网页上改)，读不到就用本地 pinned.json"""
+    raw = []
+    try:
+        body, _, _ = http_get(delivery_url(PINNED_URL, proxy), timeout=20)
+        j = load_json(body)
+        if isinstance(j, dict):
+            raw = j.get("urls") or []
+    except Exception:
+        raw = []
+    if not raw:
+        here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pinned.json")
+        if os.path.isfile(here):
+            try:
+                with open(here, "r", encoding="utf-8-sig") as f:
+                    raw = (load_json(f.read().encode("utf-8")) or {}).get("urls") or []
+            except Exception:
+                raw = []
+    out = []
+    for it in raw:
+        if isinstance(it, dict) and isinstance(it.get("url"), str) and it["url"].startswith("http"):
+            out.append({"url": it["url"].strip(), "name": (it.get("name") or "").strip()})
+        elif isinstance(it, str) and it.startswith("http"):
+            out.append({"url": it.strip(), "name": ""})
+    return out
+
+
 # ---------------------------------------------------------------- 主流程
 def main():
     global PROXIES
@@ -271,6 +301,7 @@ def main():
     ap.add_argument("--out", default="top15.json")
     ap.add_argument("--report", default="report.md")
     ap.add_argument("--deep", type=int, default=80)
+    ap.add_argument("--limit", type=int, default=0, help="只测前 N 条源，用于快速自检")
     args = ap.parse_args()
 
     t_start = time.time()
@@ -316,6 +347,9 @@ def main():
                       "name": (e["name"] or "").strip() or origin_key(u).rsplit("/", 1)[-1],
                       "origin": e["origin"]})
     print(f"[3/5] 去重后待测 {len(cands)} 条源")
+    if args.limit and args.limit < len(cands):
+        cands = cands[: args.limit]
+        print(f"      --limit 生效，只测前 {len(cands)} 条")
 
     done, results = 0, []
     with cf.ThreadPoolExecutor(CONFIG_WORKERS) as ex:
@@ -353,7 +387,45 @@ def main():
             n = (r.get("origin") or "").strip() or "仓库"
         return n[:26]
 
-    multi = {"urls": [{"url": pct(r["url"]), "name": f"{clean_name(r)}|{r['kbps']:.0f}KB/s"} for r in top]}
+    # ---- 预选仓：无论测速排名如何，都固定排在前面
+    pinned_raw = load_pinned(proxy)
+    pins = []
+    if pinned_raw:
+        plist = []
+        for p in pinned_raw:
+            u = delivery_url(p["url"], proxy)
+            plist.append({"url": u, "key": origin_key(u),
+                          "name": p["name"] or origin_key(u).rsplit("/", 1)[-1].replace(".json", ""),
+                          "origin": "预选仓", "ok": False, "kbps": 0.0, "sec": 0, "kb": 0,
+                          "sites": 0, "err": "未测", "apps": []})
+        with cf.ThreadPoolExecutor(8) as ex:
+            pins = list(ex.map(test_config, plist))
+        with cf.ThreadPoolExecutor(8) as ex:
+            list(ex.map(deep_test, [p for p in pins if p.get("ok")]))
+        for p in pins:
+            p.setdefault("api_ratio", 0.0)
+        print(f"[预选] {len(pins)} 个，正常 {sum(1 for p in pins if p.get('ok'))} 个")
+
+    picks, used = [], set()
+    for p in pins:
+        picks.append(p)
+        used.add(p["key"])
+    for r in alive:
+        if len(picks) >= args.top:
+            break
+        if r["key"] in used:
+            continue
+        picks.append(r)
+        used.add(r["key"])
+    top = picks[: args.top]
+
+    def entry_name(r):
+        if r.get("origin") == "预选仓":
+            tag = f"{r['kbps']:.0f}KB/s" if r.get("ok") else "离线"
+            return f"📌{clean_name(r)}|{tag}"
+        return f"{clean_name(r)}|{r['kbps']:.0f}KB/s"
+
+    multi = {"urls": [{"url": pct(r["url"]), "name": entry_name(r)} for r in top]}
     with open(args.out, "w", encoding="utf-8") as f:
         json.dump(multi, f, ensure_ascii=False, indent=2)
 
@@ -363,13 +435,16 @@ def main():
         f"- 生成时间: {ts}（脚本耗时 {time.time()-t_start:.0f}s）",
         f"- 数据来源: ShanguiL/tvbox-multi → upstreams.json",
         f"- 测试源: {len(cands)} 个，可用: {len(alive)} 个，入选: {len(top)} 个",
+        f"- 预选仓: {len(pins)} 个（固定排在最前，不参与排名）",
         f"- 加速前缀: {proxy or '无'}",
-        "", "## 入选 Top15", "",
+        "", "## 入选名单", "",
         "| # | 名称 | 下载速度 | 耗时 | 配置大小 | 点播站点 | 接口抽测 | 来源多仓 |",
         "|---|------|----------|------|----------|----------|----------|----------|",
     ]
     for i, r in enumerate(top, 1):
-        L.append(f"| {i} | {r['name'][:22]} | {r['kbps']:.0f} KB/s | {r['sec']}s | {r['kb']:.0f}KB | "
+        mark = "📌" if r.get("origin") == "预选仓" else ""
+        spd = f"{r['kbps']:.0f} KB/s" if r.get("ok") else "离线"
+        L.append(f"| {i} | {mark}{r['name'][:22]} | {spd} | {r['sec']}s | {r['kb']:.0f}KB | "
                  f"{r['sites']} | {r.get('api_alive',0)}/{r.get('api_total',0)} | {r['origin'][:16]} |")
     L += ["", "## 全部可用源（按综合得分排序）", "",
           "| # | 名称 | 下载速度 | 点播站点 | 接口抽测 | 地址 |", "|---|------|----------|----------|----------|------|"]
