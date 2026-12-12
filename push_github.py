@@ -80,6 +80,12 @@ def remote_files(token):
 
 
 def main():
+    force = set()
+    argv = sys.argv[1:]
+    if "--force" in argv:
+        i = argv.index("--force")
+        if i + 1 < len(argv):
+            force = {p.strip() for p in argv[i + 1].replace(",", " ").split() if p.strip()}
     token = read_token()
     if not token:
         print("找不到令牌：请设置 GITHUB_TOKEN 或写入 %USERPROFILE%\\.ksj2\\token.txt")
@@ -104,7 +110,7 @@ def main():
     for p, c in changed.items():
         if remote.get(p) == c:
             continue
-        if p in CREATE_ONLY and p in remote:
+        if p in CREATE_ONLY and p in remote and p not in force:
             print(f"保留远端 {p}（只新建，不覆盖）")
             continue
         diff.append(p)

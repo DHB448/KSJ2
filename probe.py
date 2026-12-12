@@ -269,16 +269,17 @@ def deep_test(cand):
 
 
 def load_list(remote_url, local_name, proxy):
-    """读 pinned.json / blocked.json：优先读远端(方便网页上改)，读不到就用本地同名文件"""
-    raw = []
+    """读 pinned.json / blocked.json：优先读远端(方便网页上改)，远端不可用时才用本地同名文件"""
+    raw, fetched = [], False
     try:
         body, _, _ = http_get(delivery_url(remote_url, proxy), timeout=20)
         j = load_json(body)
         if isinstance(j, dict):
             raw = j.get("urls") or []
+            fetched = True
     except Exception:
-        raw = []
-    if not raw:
+        fetched = False
+    if not fetched:
         here = os.path.join(os.path.dirname(os.path.abspath(__file__)), local_name)
         if os.path.isfile(here):
             try:
