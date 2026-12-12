@@ -1,20 +1,37 @@
-# 每日更新：跑测速 -> 生成 Top15 -> 推送到 GitHub
+﻿# Daily job: probe sources -> generate top15 -> push to GitHub
 $ErrorActionPreference = 'Continue'
 $dir = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $dir
 $log = Join-Path $dir 'probe.log'
-
 "[$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')] start" | Out-File -FilePath $log -Encoding utf8
 
-# 优先用 PATH 里的 python，找不到就用 Doubao 自带的
-$py = 'python'
-if (-not (Get-Command $py -ErrorAction SilentlyContinue)) {
-    $cand = "$env:LOCALAPPDATA\Doubao\User Data\sandbox_runtime\bases\ca52cca8393ceb2a8741a52854fa7fa0\python\python.exe"
-    if (Test-Path -LiteralPath $cand) { $py = $cand }
+function Find-Python {
+    $cmd = Get-Command python -ErrorAction SilentlyContinue
+    if ($cmd) { return $cmd.Source }
+    $fixed = @(
+        "$env:LOCALAPPDATA\Programs\Python\Python312\python.exe",
+        "$env:LOCALAPPDATA\Programs\Python\Python311\python.exe",
+        "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe",
+        "C:\Python312\python.exe",
+        "C:\Python311\python.exe",
+        "C:\Program Files\Python312\python.exe"
+    )
+    foreach ($p in $fixed) { if (Test-Path -LiteralPath $p) { return $p } }
+    $hit = Get-ChildItem -LiteralPath "$env:LOCALAPPDATA\Doubao\User Data\sandbox_runtime\bases" -Filter python.exe -Recurse -ErrorAction SilentlyContinue |
+           Select-Object -First 1
+    if ($hit) { return $hit.FullName }
+    return $null
 }
 
+$py = Find-Python
+if (-not $py) {
+    "[$(Get-Date -Format 'HH:mm:ss')] python not found, abort" | Out-File -FilePath $log -Append -Encoding utf8
+    exit 1
+}
+"[$(Get-Date -Format 'HH:mm:ss')] python = $py" | Out-File -FilePath $log -Append -Encoding utf8
+
 & $py (Join-Path $dir 'probe.py') --top 15 *>> $log
-"[$(Get-Date -Format 'HH:mm:ss')] probe done, push..." | Out-File -FilePath $log -Append -Encoding utf8
+"[$(Get-Date -Format 'HH:mm:ss')] probe done, pushing..." | Out-File -FilePath $log -Append -Encoding utf8
 
 & $py (Join-Path $dir 'push_github.py') *>> $log
 "[$(Get-Date -Format 'HH:mm:ss')] all done" | Out-File -FilePath $log -Append -Encoding utf8
