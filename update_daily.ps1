@@ -1,5 +1,6 @@
 ﻿# Daily job: probe sources -> generate top15 -> push to GitHub
 $ErrorActionPreference = 'Continue'
+try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch {}
 $dir = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $dir
 $log = Join-Path $dir 'probe.log'
