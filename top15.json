@@ -2,63 +2,63 @@
   "urls": [
     {
       "url": "http://47.96.82.41:5188/api.json",
-      "name": "软件|360KB/s"
+      "name": "软件|332KB/s"
     },
     {
       "url": "https://11405.kstore.space/xiaye/1080.json",
-      "name": "夏夜免扫少量4k（裙1016555099）|112KB/s"
-    },
-    {
-      "url": "https://v6.gh-proxy.org/https://raw.githubusercontent.com/hebijunge/tvbox-config/main/stores/csp.json",
-      "name": "蜘蛛仓(csp)·代理|301KB/s"
-    },
-    {
-      "url": "https://v6.gh-proxy.org/https://raw.githubusercontent.com/hebijunge/tvbox-config/main/stores/cms.json",
-      "name": "CMS接口仓(按速度排序)·代理|89KB/s"
+      "name": "夏夜免扫少量4k（裙1016555099）|102KB/s"
     },
     {
       "url": "https://files.cnblogs.com/files/johnjackson/tvbox.json",
-      "name": "L004仓|162KB/s"
+      "name": "L004仓|275KB/s"
+    },
+    {
+      "url": "https://v6.gh-proxy.org/https://raw.githubusercontent.com/hebijunge/tvbox-config/main/stores/csp.json",
+      "name": "蜘蛛仓(csp)·代理|202KB/s"
+    },
+    {
+      "url": "https://v6.gh-proxy.org/https://raw.githubusercontent.com/hebijunge/tvbox-config/main/stores/cms.json",
+      "name": "CMS接口仓(按速度排序)·代理|56KB/s"
     },
     {
       "url": "http://47.96.82.41:5188/rose/18/xgg.json",
-      "name": "tvbox-master-aggregator|62KB/s"
-    },
-    {
-      "url": "https://gh-proxy.org/https://raw.githubusercontent.com/niubihu1/tvbox/main/1.json",
-      "name": "牛虎旗舰|82KB/s"
-    },
-    {
-      "url": "https://g.blfrp.cn/https://raw.githubusercontent.com/chitue/dongliTV/main/api.json",
-      "name": "东篱接口【apkck.top】|61KB/s"
-    },
-    {
-      "url": "https://gh-proxy.org/raw.githubusercontent.com/bin1site1/bin1site1.github.io/refs/heads/main/OS.json",
-      "name": "我的|20KB/s"
-    },
-    {
-      "url": "https://java.keai.nyc.mn/https://raw.githubusercontent.com/huangxinyueus/dby/refs/heads/main/DG/%E8%80%81%E5%88%98%E5%A4%87/%E8%80%81%E5%88%98%E5%A4%87.json",
-      "name": "🇺🇸老刘备[1030更新]🇺🇸|24KB/s"
-    },
-    {
-      "url": "https://gitee.com/fuleishu/fulei/raw/master/fuleixyx.json",
-      "name": "tvbox-master-aggregator|39KB/s"
-    },
-    {
-      "url": "https://gh-proxy.org/https://raw.githubusercontent.com/Lightconer/tvbox-ysc-config/main/output/4k.json",
-      "name": "4K小盒子|36KB/s"
-    },
-    {
-      "url": "https://gh-proxy.org/https://raw.githubusercontent.com/Lightconer/tvbox-ysc-config/main/output/xiaoma.json",
-      "name": "小马|34KB/s"
+      "name": "tvbox-master-aggregator|78KB/s"
     },
     {
       "url": "https://qist.wyfc.qzz.io/jsm.json",
-      "name": "vv|21KB/s"
+      "name": "vv|54KB/s"
+    },
+    {
+      "url": "https://gh-proxy.org/https://raw.githubusercontent.com/Lightconer/tvbox-ysc-config/main/output/laoliubei.json",
+      "name": "老刘备|52KB/s"
     },
     {
       "url": "https://gh-proxy.org/https://raw.github.com/tly824/TM-TY/main/8.10.json",
-      "name": "tvbox-master-aggregator|14KB/s"
+      "name": "tvbox-master-aggregator|31KB/s"
+    },
+    {
+      "url": "https://g.blfrp.cn/https://raw.githubusercontent.com/debaters6/XYQ/master/0821.json",
+      "name": "XYQ 接口【apkck.top】|42KB/s"
+    },
+    {
+      "url": "https://gitlab.com/noimank/tvbox/-/raw/main/tvbox1.json",
+      "name": "🚀15-健康家用|66KB/s"
+    },
+    {
+      "url": "https://mpimg.cn/text.php?hash=aeada10283cf466c508e6b05b5a11719",
+      "name": "直播|61KB/s"
+    },
+    {
+      "url": "https://cdn.jsdelivr.net/gh/Lightconer/tvbox-ysc-config@main/output/4k.json",
+      "name": "4k|57KB/s"
+    },
+    {
+      "url": "https://gh-proxy.org/https://raw.githubusercontent.com/niubihu1/tvbox/main/1.json",
+      "name": "牛虎旗舰|45KB/s"
+    },
+    {
+      "url": "https://g.blfrp.cn/https://raw.githubusercontent.com/yw88075/tvbox/main/yw.json",
+      "name": "心魔接口【apkck.top】|41KB/s"
     }
   ]
 }

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-把本目录的文件通过 GitHub API 提交到 DHB448/KSJ2（不依赖 git）
+把本目录的文件通过 GitHub API 一次性提交到 DHB448/KSJ2（不依赖 git）
+只提交内容有变化的文件，整个更新压成 1 个 commit。
 
 令牌读取顺序:
   1. 环境变量 GITHUB_TOKEN
@@ -13,6 +14,7 @@ import json
 import os
 import ssl
 import sys
+import time
 import urllib.error
 import urllib.request
 
@@ -22,6 +24,7 @@ if hasattr(sys.stdout, "reconfigure"):
 OWNER, REPO, BRANCH = "DHB448", "KSJ2", "main"
 FILES = ["probe.py", "top15.json", "report.md", "README.md", "push_github.py",
          "update_daily.ps1"]
+COMMIT_MSG = "chore: 每日测速更新 top15"
 CTX = ssl.create_default_context()
 CTX.check_hostname = False
 CTX.verify_mode = ssl.CERT_NONE
@@ -51,46 +54,87 @@ def api(method, path, token, payload=None):
     req.add_header("User-Agent", "KSJ2-probe")
     if data:
         req.add_header("Content-Type", "application/json")
-    with urllib.request.urlopen(req, timeout=30, context=CTX) as r:
-        return r.status, json.loads(r.read().decode("utf-8") or "{}")
+    with urllib.request.urlopen(req, timeout=40, context=CTX) as r:
+        body = r.read().decode("utf-8")
+        return (json.loads(body) if body else {})
 
 
-def get_sha(path, token):
+def remote_files(token):
+    """返回 {path: base64内容}，用于判断哪些文件真的变了"""
+    out = {}
     try:
-        code, j = api("GET", f"/repos/{OWNER}/{REPO}/contents/{path}?ref={BRANCH}", token)
-        return j.get("sha")
-    except urllib.error.HTTPError as e:
-        if e.code == 404:
-            return None
-        raise
+        code = api("GET", f"/repos/{OWNER}/{REPO}/git/trees/{BRANCH}?recursive=1", token)
+    except urllib.error.HTTPError:
+        return out, None
+    for node in code.get("tree", []):
+        if node.get("type") != "blob":
+            continue
+        try:
+            j = api("GET", f"/repos/{OWNER}/{REPO}/contents/{node['path']}?ref={BRANCH}", token)
+            out[node["path"]] = j.get("content", "").replace("\n", "")
+        except Exception:
+            pass
+    return out, code.get("sha")
 
 
 def main():
     token = read_token()
     if not token:
-        print("找不到 GitHub 令牌：请设置环境变量 GITHUB_TOKEN 或写入 %USERPROFILE%\\.ksj2\\token.txt")
+        print("找不到令牌：请设置 GITHUB_TOKEN 或写入 %USERPROFILE%\\.ksj2\\token.txt")
         sys.exit(2)
     here = os.path.dirname(os.path.abspath(__file__))
-    changed = 0
+
+    changed = {}
     for rel in FILES:
         src = os.path.join(here, rel.replace("/", os.sep))
         if not os.path.isfile(src):
-            print(f"跳过(不存在) {rel}")
             continue
         with open(src, "rb") as f:
-            content = base64.b64encode(f.read()).decode("ascii")
-        sha = get_sha(rel, token)
-        payload = {"message": f"chore: 每日测速更新 {rel}", "content": content, "branch": BRANCH}
-        if sha:
-            payload["sha"] = sha
-        try:
-            code, j = api("PUT", f"/repos/{OWNER}/{REPO}/contents/{rel}", token, payload)
-            print(f"OK  {rel}  -> {j.get('commit', {}).get('sha', '')[:7]}")
-            changed += 1
-        except urllib.error.HTTPError as e:
-            body = e.read().decode("utf-8", "replace")[:300]
-            print(f"FAIL {rel}  HTTP {e.code} {body}")
-    print(f"完成，本次提交 {changed} 个文件")
+            data = f.read()
+        changed[rel] = base64.b64encode(data).decode("ascii")
+
+    if not changed:
+        print("没有可提交的文件")
+        return
+
+    remote, _ = remote_files(token)
+    diff = [p for p, c in changed.items() if remote.get(p) != c]
+    if not diff:
+        print("内容与远端一致，无需提交")
+        return
+
+    # 取当前 commit 作为父提交
+    try:
+        ref = api("GET", f"/repos/{OWNER}/{REPO}/git/ref/heads/{BRANCH}", token)
+        parent = ref["object"]["sha"]
+        base_tree = api("GET", f"/repos/{OWNER}/{REPO}/git/commits/{parent}", token)["tree"]["sha"]
+        parents = [parent]
+    except urllib.error.HTTPError:
+        base_tree, parents = None, []
+
+    entries = []
+    for rel in diff:
+        blob = api("POST", f"/repos/{OWNER}/{REPO}/git/blobs", token,
+                   {"content": changed[rel], "encoding": "base64"})
+        entries.append({"path": rel, "mode": "100644", "type": "blob", "sha": blob["sha"]})
+
+    tree_payload = {"tree": entries}
+    if base_tree:
+        tree_payload["base_tree"] = base_tree
+    tree = api("POST", f"/repos/{OWNER}/{REPO}/git/trees", token, tree_payload)
+
+    msg = COMMIT_MSG + " " + time.strftime("%Y-%m-%d %H:%M")
+    commit = api("POST", f"/repos/{OWNER}/{REPO}/git/commits", token,
+                 {"message": msg, "tree": tree["sha"], "parents": parents})
+
+    if parents:
+        api("PATCH", f"/repos/{OWNER}/{REPO}/git/refs/heads/{BRANCH}", token,
+            {"sha": commit["sha"], "force": False})
+    else:
+        api("POST", f"/repos/{OWNER}/{REPO}/git/refs", token,
+            {"ref": f"refs/heads/{BRANCH}", "sha": commit["sha"]})
+
+    print(f"已提交 {len(diff)} 个文件: {', '.join(diff)}  -> {commit['sha'][:7]}")
 
 
 if __name__ == "__main__":
