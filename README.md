@@ -47,6 +47,14 @@ https://github.com/DHB448/KSJ2/edit/main/sources.json
 就自动从 `sources.json` 里删掉，并在 `report.md` 里留一条记录。
 失败计数存在 `fails.json`，成功一次就清零。
 
+**判失败前会先换加速前缀再试一轮**：`gh-proxy.org` / `gh-proxy.com` / `ghfast.top` / `ghproxy.net` /
+`mirror.ghproxy.com` 这些前缀挨个试，只要有一个通，就当成「这个源是好的，只是前缀挑歪了」，
+不计失败，还会顺手把清单里的地址改成能通的那个。只有全都不通才 +1 次失败。
+
+> 举例：清单里写的是 `https://gh-proxy.com/https://raw.githubusercontent.com/xxx/yyy/main/a.json`，
+> 某天 `gh-proxy.com` 抽风，脚本会自动换 `gh-proxy.org` 测通，并把清单改成 `gh-proxy.org` 那一版，
+> 不会因为一次前缀故障把好源删掉。
+
 > 注意：多仓**展开出来的子仓**失败不会被删（它们不在你的清单里），只会体现在报告的明细中。
 
 ## 文件说明
