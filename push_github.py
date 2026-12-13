@@ -22,8 +22,8 @@ if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 OWNER, REPO, BRANCH = "DHB448", "KSJ2", "main"
-FILES = ["probe.py", "channels.json", "sources.json", "fails.json", "report.md",
-         "README.md", "push_github.py", "update_daily.ps1", "blocked.json"]
+FILES = ["probe.py", "channels.json", "channels_pool.json", "sources.json", "pool.json",
+         "fails.json", "report.md", "README.md", "push_github.py", "update_daily.ps1", "blocked.json"]
 # 只做"首次创建"，之后以网页上的内容为准，避免覆盖你自己加的条目
 CREATE_ONLY = {"blocked.json"}
 # 已经废弃、需要从仓库里删掉的文件

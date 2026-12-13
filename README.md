@@ -1,32 +1,42 @@
 # KSJ2 · 影视仓点播源测速（每三天自动跑）
 
-只测**你自己这份清单**里的源：`sources.json`。多仓、单仓混着填，程序自动识别——
-单仓直接测，多仓展开成它下面的所有单仓再逐个测。全部站点测完按**速度（稳定性修正）**排序。
+清单分成两档，互不干扰：
+
+| 档位 | 清单文件 | 输出 | 放什么 |
+|---|---|---|---|
+| 主力 | `sources.json` | `channels.json` | 你自己挑的、确认能用的 |
+| 备选 | `pool.json` | `channels_pool.json` | 批量粘贴进来的、想留着慢慢试的 |
+
+两档合并去重后一起测速，各自按**速度（稳定性修正）× 播放系数**排序，
+各自输出一个多仓地址。同一地址连续 2 次失败，只从它所在的那一档里删。
 
 ## 影视仓里怎么用
 
-在影视仓 →「配置地址」/「切换多仓仓库」里填这一条（国内直连可用）：
+在影视仓 →「配置地址」/「切换多仓仓库」里填（国内直连可用）：
+
+主力档：
 
 ```
 https://gh-proxy.org/https://raw.githubusercontent.com/DHB448/KSJ2/main/channels.json
 ```
 
-能直连 GitHub 时也可以用原始地址：
+备选档（想再挂一个仓库时填这个）：
 
 ```
-https://raw.githubusercontent.com/DHB448/KSJ2/main/channels.json
+https://gh-proxy.org/https://raw.githubusercontent.com/DHB448/KSJ2/main/channels_pool.json
 ```
+
+能直连 GitHub 时也可以用原始地址（把前缀 `https://gh-proxy.org/` 去掉）。
 
 列表里每个仓库后面带实测速度和稳定度，例如 `kgsp 666|97KB/s·稳63%`。
-**测到几个就输出几个**，不再固定 15 条。
+**测到几个就输出几个**，不再固定条数。
 
-## 加源 / 删源（就一个文件）
+## 加源 / 删源（两个文件，各管一档）
 
-浏览器打开 → 铅笔图标 → 加一行 → **Commit changes**：
+主力档（你自己挑的）：`https://github.com/DHB448/KSJ2/edit/main/sources.json`
+备选池（批量攒的）：`https://github.com/DHB448/KSJ2/edit/main/pool.json`
 
-```
-https://github.com/DHB448/KSJ2/edit/main/sources.json
-```
+浏览器打开 → 铅笔图标 → **在 `"urls": [` 里面插入一条** → **Commit changes**：
 
 ```json
 {
@@ -37,6 +47,8 @@ https://github.com/DHB448/KSJ2/edit/main/sources.json
 }
 ```
 
+- **插入**才是累积；整段替换会把旧的冲掉。
+- 每条之间用英文逗号，最后一条末尾不要逗号。
 - 不用管它是多仓还是单仓，程序自己判断。
 - 名字随便起，会显示在影视仓的仓库列表里。
 - 下一轮测速（每 3 天）自动生效，不用手动触发。
@@ -61,9 +73,11 @@ https://github.com/DHB448/KSJ2/edit/main/sources.json
 
 | 文件 | 作用 |
 |------|------|
-| `sources.json` | **你的清单**：多仓/单仓混填 |
-| `channels.json` | 生成结果，影视仓读取的就是这个 |
-| `report.md` | 本次报告：排名表（含可播/起播/资源加载）+ 每个清单地址的探测结果 + 自动删除记录 |
+| `sources.json` | **主力清单**：你手挑的源，多仓/单仓混填 → 输出 `channels.json` |
+| `pool.json` | **备选池**：批量攒的源 → 输出 `channels_pool.json` |
+| `channels.json` | 主力档结果，影视仓主力仓库读这个 |
+| `channels_pool.json` | 备选档结果，想再挂一个仓库时读这个 |
+| `report.md` | 本次报告：两档排名表（含可播/起播/资源加载）+ 清单探测结果 + 自动删除记录 |
 | `fails.json` | 各地址的连续失败次数 |
 | `blocked.json` | 黑名单：永久剔除（按地址 / 真实地址 / 名字命中） |
 | `probe.py` | 测速主程序 |
