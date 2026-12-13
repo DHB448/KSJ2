@@ -9,7 +9,7 @@
   1. 单仓地址  → 直接测速
   2. 多仓地址  → 展开成它下面的所有单仓，逐个测速
   3. 两档合并去重后统一测 N 轮，各自按「速度（稳定性修正）× 播放系数」排序
-  4. 同一地址连续 2 次探测失败 / 没有点播站点 → 自动从所属档位里删除
+  4. 同一地址连续 4 次探测失败 / 没有点播站点 → 自动从所属档位里删除
 
 用法:
   python probe.py                       # 每源测 3 轮
@@ -36,7 +36,7 @@ RAW_BASE = "https://raw.githubusercontent.com/DHB448/KSJ2/main/"
 SOURCES_URL = RAW_BASE + "sources.json"   # 主力清单：你手动挑的
 POOL_URL = RAW_BASE + "pool.json"         # 备选池：批量粘贴累积的
 BLOCKED_URL = RAW_BASE + "blocked.json"   # 黑名单
-FAILS_URL = RAW_BASE + "fails.json"       # 失败计数（连续 2 次就删）
+FAILS_URL = RAW_BASE + "fails.json"       # 失败计数（连续 4 次才删）
 
 PROXY_CANDIDATES = [
     "https://gh-proxy.org/",
@@ -67,7 +67,7 @@ CONFIG_WORKERS = 24
 REPO_WORKERS = 12
 ROUND_GAP = 0.3
 MIN_SITES = 5          # 一个配置至少要有几个点播站点才算可用
-DELETE_AFTER = 2       # 连续失败几次就从清单里删掉
+DELETE_AFTER = 4       # 连续失败几次才从清单里删掉（宽容一点，避免一次网络抽风误删）
 PLAY_WORD = "庆余年"    # 播放抽测用的搜索词
 PLAY_TIMEOUT = 6       # 播放抽测单项超时
 PLAY_SITES = 2         # 每个配置抽测几个站点
@@ -827,7 +827,7 @@ def main():
         L.append(f"| {grp} | {r['src']['name'] or '—'} | {kind} | {res} |")
 
     if removed:
-        L += ["", "## 本次自动删除（连续 2 次探测失败）", ""]
+        L += ["", f"## 本次自动删除（连续 {DELETE_AFTER} 次探测失败）", ""]
         for s, n in removed:
             grp = "主力" if s.get("group") == "main" else "备选"
             L.append(f"- [{grp}] {s['name'] or s['url']} —— 连续失败 {n} 次：{s['url']}")
