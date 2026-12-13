@@ -22,11 +22,13 @@ if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 OWNER, REPO, BRANCH = "DHB448", "KSJ2", "main"
-FILES = ["probe.py", "top15.json", "report.md", "README.md", "push_github.py",
-         "update_daily.ps1", "manual_multi.json", "manual_single.json", "blocked.json"]
-# 这几个文件只做"首次创建"，之后以网页上的内容为准，避免覆盖你自己加的条目
-CREATE_ONLY = {"manual_multi.json", "manual_single.json", "blocked.json"}
-COMMIT_MSG = "chore: 每日测速更新 top15"
+FILES = ["probe.py", "channels.json", "sources.json", "fails.json", "report.md",
+         "README.md", "push_github.py", "update_daily.ps1", "blocked.json"]
+# 只做"首次创建"，之后以网页上的内容为准，避免覆盖你自己加的条目
+CREATE_ONLY = {"blocked.json"}
+# 已经废弃、需要从仓库里删掉的文件
+DELETE = ["top15.json", "manual_multi.json", "manual_single.json", "pinned.json"]
+COMMIT_MSG = "chore: 定时测速更新 channels.json"
 CTX = ssl.create_default_context()
 CTX.check_hostname = False
 CTX.verify_mode = ssl.CERT_NONE
@@ -114,7 +116,8 @@ def main():
             print(f"保留远端 {p}（只新建，不覆盖）")
             continue
         diff.append(p)
-    if not diff:
+    gone = [p for p in DELETE if p in remote]
+    if not diff and not gone:
         print("内容与远端一致，无需提交")
         return
 
@@ -132,6 +135,8 @@ def main():
         blob = api("POST", f"/repos/{OWNER}/{REPO}/git/blobs", token,
                    {"content": changed[rel], "encoding": "base64"})
         entries.append({"path": rel, "mode": "100644", "type": "blob", "sha": blob["sha"]})
+    for rel in gone:
+        entries.append({"path": rel, "mode": "100644", "type": "blob", "sha": None})
 
     tree_payload = {"tree": entries}
     if base_tree:
@@ -150,6 +155,8 @@ def main():
             {"ref": f"refs/heads/{BRANCH}", "sha": commit["sha"]})
 
     print(f"已提交 {len(diff)} 个文件: {', '.join(diff)}  -> {commit['sha'][:7]}")
+    if gone:
+        print(f"已删除 {len(gone)} 个废弃文件: {', '.join(gone)}")
 
 
 if __name__ == "__main__":

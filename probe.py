@@ -1,25 +1,26 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-影视仓 / TVBox 多仓测速聚合器
+影视仓 / TVBox 测速聚合器 v3
 
-流程:
-  1. 抓取 ShanguiL/tvbox-multi 的 upstreams.json（总仓库清单）
-  2. 展开所有多仓 → 得到一堆"单仓/点播源"配置地址，去重
-  3. 合并"手动添加"的多仓地址和单仓地址（manual_multi.json / manual_single.json）
-  4. 逐个实测：先测一遍筛出可用的，再对靠前的源重复测多轮，算速度稳定性
-  5. 按"速度 × 稳定性 × 成功率"排序，输出 top15 的影视仓多仓 JSON
+数据来源只有一份清单：sources.json（多仓、单仓混着填，程序自动识别）
+  1. 单仓地址  → 直接测速
+  2. 多仓地址  → 展开成它下面的所有单仓，逐个测速
+  3. 全部可用站点重复测 N 轮，按「速度（稳定性修正）」排序
+  4. 输出 channels.json —— 影视仓里只填这一个地址
+  5. 同一地址连续 2 次探测失败 / 没有点播站点 → 自动从 sources.json 删除
 
 用法:
-  python probe.py                      # 默认取 15 个，每源测 3 轮
-  python probe.py --rounds 3 --shortlist 120
-  python probe.py --limit 60           # 只测前 60 条，快速自检
+  python probe.py                       # 每源测 3 轮
+  python probe.py --rounds 5            # 测得更稳，耗时更长
+  python probe.py --limit 5             # 只测前 5 个地址，快速自检
 """
 import argparse
 import collections
 import concurrent.futures as cf
 import json
 import os
+import re
 import ssl
 import statistics
 import sys
@@ -30,11 +31,10 @@ import urllib.request
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
-UPSTREAM_URL = "https://raw.githubusercontent.com/ShanguiL/tvbox-multi/refs/heads/main/upstreams.json"
 RAW_BASE = "https://raw.githubusercontent.com/DHB448/KSJ2/main/"
-MANUAL_MULTI_URL = RAW_BASE + "manual_multi.json"    # 手动添加的多仓地址
-MANUAL_SINGLE_URL = RAW_BASE + "manual_single.json"  # 手动添加的单仓地址
-BLOCKED_URL = RAW_BASE + "blocked.json"              # 黑名单
+SOURCES_URL = RAW_BASE + "sources.json"   # 唯一清单：多仓/单仓混填
+BLOCKED_URL = RAW_BASE + "blocked.json"   # 黑名单
+FAILS_URL = RAW_BASE + "fails.json"       # 失败计数（连续 2 次就删）
 
 PROXY_CANDIDATES = [
     "https://gh-proxy.org/",
@@ -50,10 +50,12 @@ CTX = ssl.create_default_context()
 CTX.check_hostname = False
 CTX.verify_mode = ssl.CERT_NONE
 
-CONFIG_TIMEOUT = 12
-CONFIG_WORKERS = 32
-REPO_WORKERS = 16
+CONFIG_TIMEOUT = 15
+CONFIG_WORKERS = 24
+REPO_WORKERS = 12
 ROUND_GAP = 0.3
+MIN_SITES = 5          # 一个配置至少要有几个点播站点才算可用
+DELETE_AFTER = 2       # 连续失败几次就从清单里删掉
 GH_HOSTS = ("raw.githubusercontent.com", "github.com", "gist.githubusercontent.com")
 PROXIES = []
 
@@ -97,7 +99,7 @@ def pick_proxies():
     res = []
     for p in PROXY_CANDIDATES:
         try:
-            body, dt, code = http_get(p + UPSTREAM_URL, timeout=25)
+            body, dt, code = http_get(p + SOURCES_URL, timeout=25)
             if 200 <= code < 300 and body:
                 res.append((dt, p))
         except Exception:
@@ -124,7 +126,7 @@ def origin_key(url):
         i = u.find(h + "/")
         if i >= 0:
             return "gh:" + u[i:]
-    for h in ("gitlab.com", "gitee.com", "jsdelivr.net"):
+    for h in ("gitlab.com", "gitee.com", "jsdelivr.net", "jihulab.com"):
         i = u.find(h + "/")
         if i >= 0:
             return "sv:" + u[i:]
@@ -132,12 +134,46 @@ def origin_key(url):
 
 
 # ---------------------------------------------------------------- 解析
+def drop_comments(text):
+    """去掉 // 和 /* */ 注释（不碰字符串里的 //）"""
+    s = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+    out = []
+    for line in s.splitlines():
+        i, inq, esc = 0, False, False
+        while i < len(line):
+            ch = line[i]
+            if esc:
+                esc = False
+            elif ch == "\\":
+                esc = True
+            elif ch == '"':
+                inq = not inq
+            elif not inq and ch == "/" and i + 1 < len(line) and line[i + 1] == "/":
+                line = line[:i]
+                break
+            i += 1
+        out.append(line)
+    return "\n".join(out)
+
+
 def load_json(body):
+    """宽容解析：BOM / 注释 / 行尾多余逗号 / 字符串里裸换行 都能吃下去"""
+    if not body:
+        return None
     for enc in ("utf-8-sig", "utf-8", "gb18030"):
         try:
-            return json.loads(body.decode(enc))
+            txt = body.decode(enc)
         except Exception:
             continue
+        for cand in (txt, drop_comments(txt)):
+            for t in (cand, re.sub(r",\s*([}\]])", r"\1", cand)):
+                try:
+                    obj = json.loads(t, strict=False)
+                    if isinstance(obj, (dict, list)):
+                        return obj
+                except Exception:
+                    continue
+        return None
     return None
 
 
@@ -160,6 +196,8 @@ VOD_TYPES = {"0", "1", "3"}
 
 
 def analyse_sites(cfg):
+    """返回 (点播站点数, 可抽测的 http 接口列表)
+    type 0/1/3 都算点播站点；api 可以是 http 地址、csp_ 内置、js 文件、相对路径"""
     sites = cfg.get("sites") if isinstance(cfg, dict) else None
     if not isinstance(sites, list):
         return 0, []
@@ -169,15 +207,16 @@ def analyse_sites(cfg):
             continue
         t = str(s.get("type", "")).strip()
         api = s.get("api") or ""
-        if t in VOD_TYPES and isinstance(api, str) and api.startswith("http"):
+        if t in VOD_TYPES and isinstance(api, str) and api.strip():
             total += 1
-            if len(apis) < 1:
+            if api.startswith("http") and len(apis) < 1:
                 apis.append(api)
     return total, apis
 
 
 def load_list(remote_url, local_name, proxy):
-    """读 manual_*.json / blocked.json：优先读远端（网页上改就行），远端不可用才用本地副本"""
+    """读 sources.json / blocked.json：优先读远端（网页上改就行），远端不可用才用本地副本
+    返回 (列表, 是否成功读到远端)"""
     raw, fetched = [], False
     try:
         body, _, _ = http_get(delivery_url(remote_url, proxy), timeout=20)
@@ -201,7 +240,7 @@ def load_list(remote_url, local_name, proxy):
             out.append({"url": it["url"].strip(), "name": (it.get("name") or "").strip()})
         elif isinstance(it, str) and it.startswith("http"):
             out.append({"url": it.strip(), "name": ""})
-    return out
+    return out, fetched
 
 
 def is_blocked(cand, blocked):
@@ -218,11 +257,16 @@ def is_blocked(cand, blocked):
     return False
 
 
-# ---------------------------------------------------------------- 抓取
+# ---------------------------------------------------------------- 抓取 / 测速
 def fetch_repo(item):
-    raw = item["url"]
-    cands = [delivery_url(raw, PROXIES[i] if i < len(PROXIES) else "") for i in range(max(1, len(PROXIES)))]
-    cands = list(dict.fromkeys(cands))
+    raw = item["url"].strip()
+    cands = []
+    if raw.count("http") > 1:  # 已经带代理前缀，直接用
+        cands = [raw]
+    else:
+        for i in range(max(1, len(PROXIES))):
+            cands.append(delivery_url(raw, PROXIES[i] if i < len(PROXIES) else ""))
+        cands = list(dict.fromkeys(cands))
     err = "no-proxy"
     for u in cands:
         for _ in range(2):
@@ -233,15 +277,46 @@ def fetch_repo(item):
                     continue
                 j = load_json(body)
                 if j is None:
-                    return item, u, None, dt, "非 JSON"
+                    err = "非 JSON（可能是网页或加密内容）"
+                    continue
                 return item, u, j, dt, None
             except Exception as e:
                 err = type(e).__name__
     return item, cands[0] if cands else raw, None, None, err
 
 
+def probe_source(src):
+    """识别一个清单地址：单仓 / 多仓 / 打不开"""
+    item, used, j, dt, err = fetch_repo(src)
+    res = {"src": src, "kind": "fail", "err": err, "subs": [], "sites": 0}
+    if j is None:
+        return res
+    sites, apis = analyse_sites(j)
+    is_multi = isinstance(j, dict) and isinstance(j.get("urls"), list) and any(
+        isinstance(x, dict) and str(x.get("url", "")).startswith("http") for x in j["urls"])
+    # TVBox 多仓的规范写法就是顶层 urls，优先级高于 sites
+    if is_multi:
+        hit = []
+        walk_entries(j, src["name"] or "多仓", hit)
+        subs = [h for h in hit if h["url"].strip() != src["url"].strip()]
+        if subs:
+            res.update(kind="multi", sites=sites, err="", subs=subs)
+            return res
+    if sites >= MIN_SITES:
+        res.update(kind="single", sites=sites, err="",
+                   subs=[{"url": src["url"], "name": src["name"] or "单仓", "sites": sites, "apis": apis}])
+        return res
+    hit = []
+    walk_entries(j, src["name"] or "多仓", hit)
+    subs = [h for h in hit if h["url"].strip() != src["url"].strip()]
+    if subs:
+        res.update(kind="multi", sites=sites, err="", subs=subs)
+        return res
+    res.update(kind="empty", err=f"点播站点仅 {sites} 个、没有子仓")
+    return res
+
+
 def measure_once(url, timeout=CONFIG_TIMEOUT):
-    """单次实测：返回 ok / 体积 / 耗时 / KB每秒 / 正文"""
     try:
         body, dt, code = http_get(url, timeout=timeout)
     except Exception as e:
@@ -253,25 +328,23 @@ def measure_once(url, timeout=CONFIG_TIMEOUT):
 
 
 def first_round(cand):
-    """第一轮：测速 + 解析配置，筛掉不可用的"""
     r = measure_once(cand["url"])
     if not r["ok"]:
-        cand.update(ok=False, err=r["err"], kbps=0.0)
+        cand.update(ok=False, err=r["err"], kbps=0.0, speeds=[])
         return cand
     cfg = load_json(r["body"])
     if cfg is None:
-        cand.update(ok=False, err="非 JSON", kbps=r["kbps"])
+        cand.update(ok=False, err="非 JSON", kbps=r["kbps"], speeds=[])
         return cand
     sites, apis = analyse_sites(cfg)
-    cand.update(ok=sites >= 5, sites=sites, apis=apis, kb=r["kb"], sec=r["sec"],
+    cand.update(ok=sites >= MIN_SITES, sites=sites, apis=apis, kb=r["kb"], sec=r["sec"],
                 kbps=r["kbps"], speeds=[r["kbps"]], misses=0, err="")
-    if sites < 5:
+    if sites < MIN_SITES:
         cand["err"] = f"点播站点仅 {sites} 个"
     return cand
 
 
 def more_rounds(cand, extra, gap=ROUND_GAP):
-    """再测若干轮，用于判断稳定性"""
     for _ in range(extra):
         time.sleep(gap)
         r = measure_once(cand["url"])
@@ -289,11 +362,9 @@ def finalize(cand, rounds):
         return cand
     med = statistics.median(sp)
     avg = statistics.mean(sp)
-    # 稳定性 = 最慢一轮 / 中位数速度（用中位数当基准，避免单次抖动把好源判死）
     stab = min(1.0, min(sp) / med) if med > 0 else 0.0
-    sr = len(sp) / float(rounds)                          # 成功率
-    cand.update(avg=round(avg, 1), med=round(med, 1),
-                stab=round(stab, 2), sr=round(sr, 2),
+    sr = len(sp) / float(rounds)
+    cand.update(avg=round(avg, 1), med=round(med, 1), stab=round(stab, 2), sr=round(sr, 2),
                 score=round(med * (0.5 + 0.5 * stab) * (0.5 + 0.5 * sr), 1))
     return cand
 
@@ -301,7 +372,7 @@ def finalize(cand, rounds):
 def api_alive(cand):
     apis = cand.get("apis") or []
     if not apis:
-        return 0
+        return "-"
     api = apis[0]
     sep = "&" if "?" in api else "?"
     for tail in (f"{sep}ac=detail&wd=%E5%BA%86%E4%BD%99%E5%B9%B4", f"{sep}ac=list"):
@@ -309,164 +380,135 @@ def api_alive(cand):
             body, _, code = http_get(api + tail, timeout=8)
             txt = body[:600].decode("utf-8", "replace")
             if 200 <= code < 300 and ('"list"' in txt or '"class"' in txt):
-                return 1
+                return "通"
         except Exception:
             pass
-    return 0
+    return "无响应"
 
 
 # ---------------------------------------------------------------- 主流程
 def main():
     global PROXIES
     ap = argparse.ArgumentParser()
-    ap.add_argument("--top", type=int, default=15)
     ap.add_argument("--rounds", type=int, default=3, help="每个源测几轮，用于算稳定性")
-    ap.add_argument("--shortlist", type=int, default=120, help="进入多轮测速的源数量")
-    ap.add_argument("--out", default="top15.json")
+    ap.add_argument("--out", default="channels.json")
     ap.add_argument("--report", default="report.md")
-    ap.add_argument("--limit", type=int, default=0, help="只测前 N 条源，用于快速自检")
+    ap.add_argument("--limit", type=int, default=0, help="只测清单里前 N 个地址，用于快速自检")
     args = ap.parse_args()
 
     t_start = time.time()
     PROXIES = pick_proxies()
     proxy = PROXIES[0] if PROXIES else ""
 
+    sources, src_ok = load_list(SOURCES_URL, "sources.json", proxy)
+    blocked, _ = load_list(BLOCKED_URL, "blocked.json", proxy)
+    fail_raw, fail_ok = [], False
     try:
-        body, _, _ = http_get(delivery_url(UPSTREAM_URL, proxy), timeout=25)
-        root = load_json(body)
-    except Exception as e:
-        print("抓取 upstreams.json 失败:", e)
-        sys.exit(1)
-    upstreams = root.get("upstreams") or []
-    directs = root.get("directs") or []
-    print(f"[1/6] 总清单: {len(upstreams)} 个多仓, {len(directs)} 个直连单仓")
+        body, _, _ = http_get(delivery_url(FAILS_URL, proxy), timeout=20)
+        fail_obj = load_json(body) or {}
+        fail_ok = True
+    except Exception:
+        fail_obj = {}
+        here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fails.json")
+        if os.path.isfile(here):
+            try:
+                with open(here, "r", encoding="utf-8-sig") as f:
+                    fail_obj = load_json(f.read().encode("utf-8")) or {}
+            except Exception:
+                fail_obj = {}
+    fails = fail_obj.get("counts") if isinstance(fail_obj.get("counts"), dict) else {}
+    print(f"[1/6] 清单 {len(sources)} 个地址（多仓/单仓混填）；黑名单 {len(blocked)} 条；失败记录 {len(fails)} 条")
 
-    entries, okn, fails = [], 0, collections.Counter()
+    if args.limit:
+        sources = sources[: args.limit]
+        print(f"      --limit 生效，只测前 {len(sources)} 个地址")
+
+    # [2] 识别 + 展开
+    infos = []
     with cf.ThreadPoolExecutor(REPO_WORKERS) as ex:
-        futs = [ex.submit(fetch_repo, it) for it in upstreams]
-        for f in cf.as_completed(futs):
-            item, url, j, dt, err = f.result()
-            if j is None:
-                fails[err] += 1
-                continue
-            okn += 1
-            hit = []
-            walk_entries(j, item["name"], hit)
-            entries.extend(hit)
-    print(f"[2/6] 多仓解析: 成功 {okn} / 失败 {len(upstreams)-okn}  {dict(fails)}  挖到 {len(entries)} 条源")
+        for r in ex.map(probe_source, sources):
+            infos.append(r)
+            tag = {"single": "单仓", "multi": f"多仓/{len(r['subs'])}子仓", "empty": "无可用站点", "fail": "打不开"}[r["kind"]]
+            print(f"     [{tag}] {r['src']['name'] or r['src']['url'][:50]}  {r['err']}")
 
-    for it in directs:
-        entries.append({"url": it["url"], "name": it.get("name") or "", "origin": "直连单仓"})
-
-    blocked = load_list(BLOCKED_URL, "blocked.json", proxy)
-    manual_multi = load_list(MANUAL_MULTI_URL, "manual_multi.json", proxy)
-    manual_single = load_list(MANUAL_SINGLE_URL, "manual_single.json", proxy)
-    print(f"[3/6] 手动添加: 多仓 {len(manual_multi)} 个 / 单仓 {len(manual_single)} 个；黑名单 {len(blocked)} 条")
-
-    # 手动多仓：展开成单仓
-    manual_entries = []
-    for mm in manual_multi:
-        item, url, j, dt, err = fetch_repo({"url": mm["url"], "name": mm["name"] or "手动多仓"})
-        if j is not None:
-            hit = []
-            walk_entries(j, mm["name"] or "手动多仓", hit)
-            if hit:
-                print(f"    手动多仓「{mm['name'] or url}」展开 {len(hit)} 条")
-                manual_entries.extend(hit)
-            else:
-                print(f"    手动多仓「{mm['name'] or url}」里没有可用条目")
-        else:
-            print(f"    手动多仓「{mm['name'] or url}」拉取失败: {err}")
-    for ms in manual_single:
-        manual_entries.append({"url": ms["url"], "name": ms["name"] or "手动单仓", "origin": "手动添加"})
-    for e in manual_entries:
-        e["manual"] = True
-
-    # 合并去重（同一真实地址只留一条）
+    subs_all = []
+    for r in infos:
+        for s in r["subs"]:
+            subs_all.append({"url": s["url"], "name": s.get("name") or "",
+                             "sites": s.get("sites", 0), "apis": s.get("apis") or [],
+                             "src": r["src"]["url"], "src_name": r["src"]["name"]})
+    # 去重（同一真实地址只留一条）
     seen, cands = set(), []
-    for e in entries + manual_entries:
-        u = delivery_url(e["url"], proxy)
+    for s in subs_all:
+        u = delivery_url(s["url"], proxy)
         if u in seen:
             continue
         seen.add(u)
-        cands.append({"url": u, "key": origin_key(u),
-                      "name": (e["name"] or "").strip() or origin_key(u).rsplit("/", 1)[-1],
-                      "origin": e.get("origin") or "多仓", "manual": bool(e.get("manual"))})
-
-    # 手动添加的如果和多仓里重复，合并成一条并保留手动标记
-    for e in manual_entries:
-        u = delivery_url(e["url"], proxy)
-        for c in cands:
-            if c["url"] == u:
-                c["manual"] = True
-                if e.get("name"):
-                    c["name"] = e["name"]
-                    c["origin"] = "手动添加"
-                break
-
+        cands.append({"url": u, "key": origin_key(u), "name": (s["name"] or "").strip(),
+                      "origin": s["src_name"] or "清单", "src": s["src"],
+                      "sites": s["sites"], "apis": s["apis"]})
     if blocked:
         before = len(cands)
         cands = [c for c in cands if not is_blocked(c, blocked)]
-        print(f"[黑名单] 剔除 {before - len(cands)} 条候选")
-    if args.limit and args.limit < len(cands):
-        cands = cands[: args.limit]
-        print(f"      --limit 生效，只测前 {len(cands)} 条")
-    print(f"[4/6] 待测 {len(cands)} 条源")
+        print(f"[黑名单] 剔除 {before - len(cands)} 条")
+    print(f"[3/6] 展开后待测 {len(cands)} 条点播源")
 
-    # 第一轮
+    # [4] 第一轮
     done, results = 0, []
     with cf.ThreadPoolExecutor(CONFIG_WORKERS) as ex:
         futs = [ex.submit(first_round, c) for c in cands]
         for f in cf.as_completed(futs):
             results.append(f.result())
             done += 1
-            if done % 100 == 0:
+            if done % 30 == 0:
                 print(f"    进度 {done}/{len(cands)}  可用 {sum(1 for r in results if r.get('ok'))}")
     alive = [r for r in results if r.get("ok")]
-    errs = collections.Counter(r["err"] for r in results if not r.get("ok"))
-    print(f"[5/6] 第一轮可用 {len(alive)} 条  失败原因: {dict(errs.most_common(5))}")
+    errs = collections.Counter(r.get("err") or "" for r in results if not r.get("ok"))
+    print(f"[5/6] 第一轮可用 {len(alive)} / {len(cands)}  失败原因: {dict(errs.most_common(4))}")
 
-    # 多轮测速：手动添加的全部进，其余按第一轮速度取前 N
-    manual_alive = [r for r in alive if r.get("manual")]
-    others = sorted([r for r in alive if not r.get("manual")], key=lambda r: r["kbps"], reverse=True)
-    shortlist = manual_alive + others[: max(0, args.shortlist - len(manual_alive))]
-    if args.rounds > 1 and shortlist:
-        print(f"     多轮测速 {len(shortlist)} 条 × {args.rounds} 轮")
+    # [5] 多轮测速（来源已经很小，全部测）
+    if args.rounds > 1 and alive:
+        print(f"     多轮测速 {len(alive)} 条 × {args.rounds} 轮")
         with cf.ThreadPoolExecutor(16) as ex:
-            list(ex.map(lambda c: more_rounds(c, args.rounds - 1), shortlist))
+            list(ex.map(lambda c: more_rounds(c, args.rounds - 1), alive))
     for r in alive:
         finalize(r, args.rounds)
 
     ranked = sorted(alive, key=lambda r: r["score"], reverse=True)
-    print("[6/6] 稳定性排序，最稳的前 5 名:")
-    for r in ranked[:5]:
-        print(f"      {r['med']:>7.0f}KB/s 稳{r['stab']*100:>3.0f}% 成功{r['sr']*100:>3.0f}%  {r['name'][:24]}")
 
+    # 每个清单地址本轮的成功/失败，用于计数与自动删除
+    # 用真实地址（origin_key）判断，避免同一个仓既被清单直接收录、又是别的多仓子项时被误判为失败
+    alive_keys = {r["key"] for r in alive}
+    ok_src = set()
+    for info in infos:
+        keys = [origin_key(delivery_url(s["url"], proxy)) for s in info["subs"]]
+        if any(k in alive_keys for k in keys):
+            ok_src.add(info["src"]["url"])
+
+    removed = []
+    new_sources = []
+    for s in sources:
+        u = s["url"]
+        if u in ok_src:
+            fails.pop(u, None)
+            new_sources.append(s)
+            continue
+        n = int(fails.get(u, 0)) + 1
+        fails[u] = n
+        if n >= DELETE_AFTER:
+            removed.append((s, n))
+        else:
+            new_sources.append(s)
+
+    # [6] 输出
     def clean_name(r):
         n = (r.get("name") or "").strip()
         if n.startswith("http") or len(n) < 2 or n.isdigit():
             n = (r.get("origin") or "").strip() or "仓库"
-        return n[:24]
+        return n[:26]
 
-    def label(r):
-        return f"{clean_name(r)}|{r['med']:.0f}KB/s·稳{r['stab']*100:.0f}%"
-
-    picks, used = [], set()
-    for r in sorted(manual_alive, key=lambda x: -x["score"]):
-        picks.append(r)
-        used.add(r["key"])
-    for r in ranked:
-        if len(picks) >= args.top:
-            break
-        if r["key"] in used:
-            continue
-        picks.append(r)
-        used.add(r["key"])
-    picks = picks[: args.top]
-
-    # 重名处理：同名仓库用地址末段区分（如 xxx·tvbox），仍重复再加序号
     used_names = set()
-    for r in picks:
+    for r in ranked:
         nm = clean_name(r)
         if nm in used_names:
             tail = r["url"].split("?")[0].rstrip("/").split("/")[-1]
@@ -480,46 +522,56 @@ def main():
         used_names.add(nm)
         r["_label"] = f"{nm}|{r['med']:.0f}KB/s·稳{r['stab']*100:.0f}%"
 
-    for r in picks[:20]:
+    for r in ranked[:20]:
         r["api_alive"] = api_alive(r)
 
-    multi = {"urls": [{"url": pct(r["url"]),
-                       "name": ("⭐" if r.get("manual") else "") + r["_label"]} for r in picks]}
+    out = {"urls": [{"url": pct(r["url"]), "name": r["_label"]} for r in ranked]}
     with open(args.out, "w", encoding="utf-8") as f:
-        json.dump(multi, f, ensure_ascii=False, indent=2)
+        json.dump(out, f, ensure_ascii=False, indent=2)
+
+    if src_ok:
+        with open("sources.json", "w", encoding="utf-8") as f:
+            json.dump({"urls": new_sources}, f, ensure_ascii=False, indent=2)
+    with open("fails.json", "w", encoding="utf-8") as f:
+        json.dump({"counts": fails}, f, ensure_ascii=False, indent=2)
 
     ts = time.strftime("%Y-%m-%d %H:%M:%S")
     L = [
-        "# 影视仓多仓测速报告", "",
-        f"- 生成时间: {ts}（脚本耗时 {time.time()-t_start:.0f}s）",
-        "- 数据来源: ShanguiL/tvbox-multi → upstreams.json + 手动添加清单",
-        f"- 测试源: {len(cands)} 条，可用: {len(alive)} 条，入选: {len(picks)} 条",
-        f"- 手动添加: 多仓 {len(manual_multi)} 个 / 单仓 {len(manual_single)} 个（展开后 {len(manual_entries)} 条）",
-        f"- 黑名单: {len(blocked)} 条规则",
+        "# 影视仓点播源测速报告", "",
+        f"- 生成时间: {ts}（耗时 {time.time()-t_start:.0f}s）",
+        f"- 清单: {len(sources)} 个地址（多仓/单仓混填），展开后 {len(cands)} 条点播源，可用 {len(alive)} 条",
         f"- 每源测 {args.rounds} 轮；排序 = 中位速度 × 稳定性 × 成功率",
-        "", "## 入选名单", "",
-        "| # | 名称 | 平均速度 | 稳定性 | 成功率 | 站点数 | 接口 | 备注 |",
-        "|---|------|----------|--------|--------|--------|------|------|",
+        f"- 黑名单: {len(blocked)} 条",
+        "", "## 排名（channels.json 的内容）", "",
+        "| # | 名称 | 速度 | 稳定性 | 成功率 | 站点数 | 接口 | 来源地址 |",
+        "|---|------|------|--------|--------|--------|------|----------|",
     ]
-    for i, r in enumerate(picks, 1):
+    for i, r in enumerate(ranked, 1):
         L.append(f"| {i} | {clean_name(r)} | {r['med']:.0f} KB/s | 稳{r['stab']*100:.0f}% | "
-                 f"{r['sr']*100:.0f}% | {r.get('sites',0)} | {r.get('api_alive','-')} | "
-                 f"{'手动添加' if r.get('manual') else r['origin'][:14]} |")
-    L += ["", "## 全部可用源（按综合得分排序）", "",
-          "| # | 名称 | 平均速度 | 稳定性 | 成功率 | 站点数 | 地址 |",
-          "|---|------|----------|--------|--------|--------|------|"]
-    for i, r in enumerate(ranked[:60], 1):
-        L.append(f"| {i} | {clean_name(r)} | {r['med']:.0f} KB/s | 稳{r['stab']*100:.0f}% | "
-                 f"{r['sr']*100:.0f}% | {r.get('sites',0)} | {r['url']} |")
+                 f"{r['sr']*100:.0f}% | {r.get('sites',0)} | {r.get('api_alive','-')} | {r['url'][:70]} |")
+
+    L += ["", "## 清单地址探测结果", "", "| 地址 | 类型 | 结果 |", "|---|---|---|"]
+    for r in infos:
+        kind = {"single": "单仓", "multi": f"多仓（{len(r['subs'])} 子仓）",
+                "empty": "无可用站点", "fail": "打不开"}[r["kind"]]
+        res = "正常" if r["src"]["url"] in ok_src else (r["err"] or "全部子源不可用")
+        L.append(f"| {r['src']['name'] or '—'} | {kind} | {res} |")
+
+    if removed:
+        L += ["", "## 本次自动删除（连续 2 次探测失败）", ""]
+        for s, n in removed:
+            L.append(f"- {s['name'] or s['url']} —— 连续失败 {n} 次：{s['url']}")
     with open(args.report, "w", encoding="utf-8") as f:
         f.write("\n".join(L) + "\n")
     with open("results.json", "w", encoding="utf-8") as f:
-        json.dump(ranked[:200], f, ensure_ascii=False, indent=1)
+        json.dump(ranked, f, ensure_ascii=False, indent=1)
 
-    print(f"输出 {args.out} / {args.report}")
-    for i, r in enumerate(picks, 1):
+    print(f"[6/6] 输出 {args.out}（{len(ranked)} 条）/ {args.report}")
+    for i, r in enumerate(ranked, 1):
         print(f"  {i:>2}. {r['med']:>6.0f}KB/s 稳{r['stab']*100:>3.0f}% 成功{r['sr']*100:>3.0f}%  "
-              f"{r['name'][:26]}  {r['url'][:72]}")
+              f"{r['_label'][:40]}")
+    if removed:
+        print("自动删除:", ", ".join((s['name'] or s['url']) for s, _ in removed))
 
 
 if __name__ == "__main__":

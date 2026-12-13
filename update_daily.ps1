@@ -33,7 +33,7 @@ if (-not $py) {
 }
 "[$(Get-Date -Format 'HH:mm:ss')] python = $py" | Out-File -FilePath $log -Append -Encoding utf8
 
-& $py (Join-Path $dir 'probe.py') --top 15 *>> $log
+& $py (Join-Path $dir 'probe.py') --rounds 3 *>> $log
 "[$(Get-Date -Format 'HH:mm:ss')] probe done, pushing..." | Out-File -FilePath $log -Append -Encoding utf8
 
 & $py (Join-Path $dir 'push_github.py') *>> $log
