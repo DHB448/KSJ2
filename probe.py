@@ -56,6 +56,10 @@ REPO_WORKERS = 12
 ROUND_GAP = 0.3
 MIN_SITES = 5          # 一个配置至少要有几个点播站点才算可用
 DELETE_AFTER = 2       # 连续失败几次就从清单里删掉
+PLAY_WORD = "庆余年"    # 播放抽测用的搜索词
+PLAY_TIMEOUT = 6       # 播放抽测单项超时
+PLAY_SITES = 2         # 每个配置抽测几个站点
+PLAY_WORKERS = 8
 GH_HOSTS = ("raw.githubusercontent.com", "github.com", "gist.githubusercontent.com")
 PROXIES = []
 
@@ -195,9 +199,17 @@ def walk_entries(node, origin, out):
 VOD_TYPES = {"0", "1", "3"}
 
 
+def is_cms_api(u):
+    """能不能当采集接口测：js/jar 这类是 spider 资源，不是 CMS 接口"""
+    low = u.lower().split("?")[0]
+    if low.endswith((".js", ".mjs", ".jar", ".css", ".txt", ".json", ".html")):
+        return False
+    return ("api" in low) or ("vod" in low)
+
+
 def analyse_sites(cfg):
-    """返回 (点播站点数, 可抽测的 http 接口列表)
-    type 0/1/3 都算点播站点；api 可以是 http 地址、csp_ 内置、js 文件、相对路径"""
+    """返回 (点播站点数, 可抽测的接口列表)
+    type 0/1/3 都算点播站点；接口只收 http 地址（csp_/相对路径没法直接测）"""
     sites = cfg.get("sites") if isinstance(cfg, dict) else None
     if not isinstance(sites, list):
         return 0, []
@@ -209,8 +221,11 @@ def analyse_sites(cfg):
         api = s.get("api") or ""
         if t in VOD_TYPES and isinstance(api, str) and api.strip():
             total += 1
-            if api.startswith("http") and len(apis) < 1:
-                apis.append(api)
+            if api.startswith("http") and len(apis) < 4 and is_cms_api(api):
+                apis.append({"url": api.strip(), "name": str(s.get("name") or s.get("key") or "")[:16],
+                             "type": t})
+    # type 1（CMS 采集接口）最能代表"能播"，排前面
+    apis.sort(key=lambda x: 0 if x["type"] == "1" else 1)
     return total, apis
 
 
@@ -252,6 +267,100 @@ def write_sources(items, path="sources.json"):
     lines += ["  ]", "}"]
     with open(path, "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")
+
+
+def pick_play_url(j):
+    """从 CMS 接口返回里取一条真实播放地址"""
+    lst = j.get("list") if isinstance(j, dict) else None
+    if not isinstance(lst, list):
+        return None
+    for v in lst:
+        if not isinstance(v, dict):
+            continue
+        pu = v.get("vod_play_url") or ""
+        for part in str(pu).split("#"):
+            seg = part.split("$")
+            if len(seg) >= 2:
+                u = seg[-1].strip()
+                if u.startswith("http"):
+                    return u
+    return None
+
+
+def play_probe(api):
+    """抽测一个站点：接口能不能通、能不能搜到片、播放地址首字节多久
+    依次试 detail 搜索 / videolist 搜索 / 最新列表，哪种返回带播放地址就用哪种
+    返回 (状态, 接口耗时 ms, 起播耗时 ms)，状态: play / noplay / unreach"""
+    sep = "&" if "?" in api else "?"
+    tries = [
+        "ac=detail&wd=" + urllib.parse.quote(PLAY_WORD),
+        "ac=videolist&wd=" + urllib.parse.quote(PLAY_WORD),
+        "ac=videolist&pg=1",
+    ]
+    api_ms = None
+    for tail in tries:
+        try:
+            body, dt, code = http_get(api + sep + tail, timeout=PLAY_TIMEOUT)
+        except Exception:
+            continue
+        if not (200 <= code < 300) or not body:
+            continue
+        ms = int(dt * 1000)
+        api_ms = ms if api_ms is None else min(api_ms, ms)
+        pu = None
+        try:
+            j = load_json(body)
+            if j is not None:
+                pu = pick_play_url(j)
+        except Exception:
+            pu = None
+        if not pu:      # XML 接口（at/xml）或纯文本，直接从正文里捞 m3u8/mp4
+            m = re.search(r"""https?://[^\s"'<>\\)]+?\.(?:m3u8|mp4)[^\s"'<>\\)]*""",
+                          body.decode("utf-8", "replace"))
+            pu = m.group(0) if m else None
+        if not pu:
+            continue
+        try:
+            req = urllib.request.Request(pct(pu), headers=dict(UA, Range="bytes=0-2047"))
+            t1 = time.time()
+            with urllib.request.urlopen(req, timeout=PLAY_TIMEOUT, context=CTX) as r:
+                r.read(1024)
+            return "play", api_ms, int((time.time() - t1) * 1000)
+        except Exception:
+            continue
+    if api_ms is None:
+        return "unreach", None, None
+    return "noplay", api_ms, None
+
+
+def spider_probe(url):
+    """配置里自带的 spider（jar/js）能不能快速下下来——TVBox 每次冷启动都要加载它"""
+    if not isinstance(url, str) or not url.startswith("http"):
+        return None
+    try:
+        body, dt, code = http_get(url, timeout=PLAY_TIMEOUT)
+        if 200 <= code < 300 and body:
+            return int(dt * 1000)
+    except Exception:
+        return None
+    return None
+
+
+def play_test(cand, workers=1):
+    """抽测一个配置：最多 3 个接口 + 1 个 spider 资源
+    可达但播不出才算真不可用；整段网络不通只记"不可测"，不惩罚"""
+    apis = [a for a in (cand.get("apis") or []) if isinstance(a, dict)][:PLAY_SITES]
+    res = [play_probe(a["url"]) for a in apis] if apis else []
+    reach = [r for r in res if r[0] != "unreach"]
+    play = [r for r in res if r[0] == "play"]
+    cand["play_tested"] = len(res)
+    cand["play_reach"] = len(reach)
+    cand["play_ok"] = len(play)
+    cand["play_ratio"] = (len(play) / float(len(reach))) if reach else None
+    cand["play_ms"] = min([r[2] for r in play if r[2]] or [None]) if play else None
+    cand["api_ms"] = min([r[1] for r in res if r[1]] or [None])
+    cand["spider_ms"] = spider_probe(cand.get("spider"))
+    return cand
 
 
 def is_blocked(cand, blocked):
@@ -349,7 +458,8 @@ def first_round(cand):
         return cand
     sites, apis = analyse_sites(cfg)
     cand.update(ok=sites >= MIN_SITES, sites=sites, apis=apis, kb=r["kb"], sec=r["sec"],
-                kbps=r["kbps"], speeds=[r["kbps"]], misses=0, err="")
+                kbps=r["kbps"], speeds=[r["kbps"]], misses=0, err="",
+                spider=(cfg.get("spider") if isinstance(cfg, dict) else None))
     if sites < MIN_SITES:
         cand["err"] = f"点播站点仅 {sites} 个"
     return cand
@@ -380,21 +490,8 @@ def finalize(cand, rounds):
     return cand
 
 
-def api_alive(cand):
-    apis = cand.get("apis") or []
-    if not apis:
-        return "-"
-    api = apis[0]
-    sep = "&" if "?" in api else "?"
-    for tail in (f"{sep}ac=detail&wd=%E5%BA%86%E4%BD%99%E5%B9%B4", f"{sep}ac=list"):
-        try:
-            body, _, code = http_get(api + tail, timeout=8)
-            txt = body[:600].decode("utf-8", "replace")
-            if 200 <= code < 300 and ('"list"' in txt or '"class"' in txt):
-                return "通"
-        except Exception:
-            pass
-    return "无响应"
+def api_alive_removed():
+    return "-"
 
 
 # ---------------------------------------------------------------- 主流程
@@ -488,7 +585,18 @@ def main():
     for r in alive:
         finalize(r, args.rounds)
 
-    ranked = sorted(alive, key=lambda r: r["score"], reverse=True)
+    # 播放抽测：真能不能播、起播要几秒
+    if alive:
+        print(f"     播放抽测 {len(alive)} 个源 × 最多 {PLAY_SITES} 个站点")
+        with cf.ThreadPoolExecutor(PLAY_WORKERS) as ex:
+            list(ex.map(play_test, alive))
+        for r in alive:
+            p = r.get("play_ratio")
+            mult = 0.85 if p is None else (0.7 + 0.3 * p)
+            r["play_mult"] = round(mult, 2)
+            r["score"] = round(r["score"] * mult, 1)
+
+    ranked = sorted(alive, key=lambda r: (-r["score"], r.get("play_ms") or 9e9))
 
     # 每个清单地址本轮的成功/失败，用于计数与自动删除
     # 用真实地址（origin_key）判断，避免同一个仓既被清单直接收录、又是别的多仓子项时被误判为失败
@@ -538,9 +646,6 @@ def main():
         used_names.add(nm)
         r["_label"] = f"{nm}|{r['med']:.0f}KB/s·稳{r['stab']*100:.0f}%"
 
-    for r in ranked[:20]:
-        r["api_alive"] = api_alive(r)
-
     out = {"urls": [{"url": pct(r["url"]), "name": r["_label"]} for r in ranked]}
     with open(args.out, "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, indent=2)
@@ -559,15 +664,21 @@ def main():
         "# 影视仓点播源测速报告", "",
         f"- 生成时间: {ts}（耗时 {time.time()-t_start:.0f}s）",
         f"- 清单: {len(sources)} 个地址（多仓/单仓混填），展开后 {len(cands)} 条点播源，可用 {len(alive)} 条",
-        f"- 每源测 {args.rounds} 轮；排序 = 中位速度 × 稳定性 × 成功率",
+        f"- 每源测 {args.rounds} 轮；排序 = 中位速度 × 稳定性 × 成功率 × 播放系数",
+        f"- 播放抽测：每个源挑最多 {PLAY_SITES} 个 http 接口，搜「{PLAY_WORD}」→ 取播放地址 → 试拉首字节",
         f"- 黑名单: {len(blocked)} 条",
         "", "## 排名（channels.json 的内容）", "",
-        "| # | 名称 | 速度 | 稳定性 | 成功率 | 站点数 | 接口 | 来源地址 |",
-        "|---|------|------|--------|--------|--------|------|----------|",
+        "| # | 名称 | 速度 | 稳定性 | 成功率 | 站点数 | 可播/可达 | 起播 | 资源加载 | 播放系数 | 来源地址 |",
+        "|---|------|------|--------|--------|--------|-----------|------|----------|----------|----------|",
     ]
     for i, r in enumerate(ranked, 1):
+        reach = r.get("play_reach") or 0
+        play = f"{r.get('play_ok',0)}/{reach}" if reach else "不可测"
+        boot = f"{r['play_ms']/1000:.1f}s" if r.get("play_ms") else "—"
+        spider = f"{r['spider_ms']}ms" if r.get("spider_ms") else "—"
         L.append(f"| {i} | {clean_name(r)} | {r['med']:.0f} KB/s | 稳{r['stab']*100:.0f}% | "
-                 f"{r['sr']*100:.0f}% | {r.get('sites',0)} | {r.get('api_alive','-')} | {r['url'][:70]} |")
+                 f"{r['sr']*100:.0f}% | {r.get('sites',0)} | {play} | {boot} | {spider} | "
+                 f"{r.get('play_mult','-')} | {r['url'][:70]} |")
 
     L += ["", "## 清单地址探测结果", "", "| 地址 | 类型 | 结果 |", "|---|---|---|"]
     for r in infos:
