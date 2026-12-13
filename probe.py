@@ -41,6 +41,16 @@ PROXY_CANDIDATES = [
     "https://gh-proxy.com/",
     "https://ghfast.top/",
 ]
+# 清单里常见、已经写死的加速前缀：失败时换一个再试，避免"代理不通"被当成"源失效"
+KNOWN_PROXIES = [
+    "https://gh-proxy.org/",
+    "https://gh-proxy.com/",
+    "https://ghfast.top/",
+    "https://ghproxy.net/",
+    "https://mirror.ghproxy.com/",
+    "https://gh.llkk.cc/",
+    "https://cdn.jsdelivr.net/",
+]
 UA = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
                   "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
@@ -122,6 +132,37 @@ def delivery_url(url, proxy):
     if host in GH_HOSTS and proxy:
         return proxy + u
     return u
+
+
+def strip_proxy(url):
+    """去掉地址前面写死的加速前缀，拿到原始地址"""
+    u = (url or "").strip()
+    for p in KNOWN_PROXIES:
+        if u.startswith(p):
+            rest = u[len(p):]
+            if rest.startswith("http"):
+                return rest
+            if rest.startswith("raw.") or rest.startswith("github") or rest.startswith("gist."):
+                return "https://" + rest
+    m = re.match(r"^https?://[^/]+/((?:raw\.githubusercontent\.com|github\.com|gist\.githubusercontent\.com)/.*)$", u)
+    if m:
+        return "https://" + m.group(1)
+    return u
+
+
+def proxy_variants(url):
+    """同一个源换不同加速前缀的候选地址：原地址排第一，其余备用"""
+    base = strip_proxy(url)
+    out = [(url or "").strip()]
+    if base != (url or "").strip():
+        order = (PROXIES or PROXY_CANDIDATES) + KNOWN_PROXIES
+        for p in order:
+            v = p + base
+            if v not in out:
+                out.append(v)
+        if base not in out:
+            out.append(base)
+    return [u for u in out if u]
 
 
 def origin_key(url):
@@ -381,8 +422,8 @@ def is_blocked(cand, blocked):
 def fetch_repo(item):
     raw = item["url"].strip()
     cands = []
-    if raw.count("http") > 1:  # 已经带代理前缀，直接用
-        cands = [raw]
+    if raw.count("http") > 1:  # 已经带加速前缀：先用原样，失败再换别的前缀
+        cands = proxy_variants(raw)
     else:
         for i in range(max(1, len(PROXIES))):
             cands.append(delivery_url(raw, PROXIES[i] if i < len(PROXIES) else ""))
@@ -408,7 +449,12 @@ def fetch_repo(item):
 def probe_source(src):
     """识别一个清单地址：单仓 / 多仓 / 打不开"""
     item, used, j, dt, err = fetch_repo(src)
-    res = {"src": src, "kind": "fail", "err": err, "subs": [], "sites": 0}
+    fixed = dict(src)
+    fixed["orig"] = src["url"]                 # 清单里的原样地址，用于失败计数配对
+    if j is not None and used and used != src["url"]:
+        fixed["url"] = used                    # 换了前缀才通的，后面都用能通的那个
+        fixed["switched"] = True
+    res = {"src": fixed, "kind": "fail", "err": err, "subs": [], "sites": 0}
     if j is None:
         return res
     sites, apis = analyse_sites(j)
@@ -417,23 +463,44 @@ def probe_source(src):
     # TVBox 多仓的规范写法就是顶层 urls，优先级高于 sites
     if is_multi:
         hit = []
-        walk_entries(j, src["name"] or "多仓", hit)
-        subs = [h for h in hit if h["url"].strip() != src["url"].strip()]
+        walk_entries(j, fixed["name"] or "多仓", hit)
+        subs = [h for h in hit if h["url"].strip() != fixed["url"].strip()]
         if subs:
             res.update(kind="multi", sites=sites, err="", subs=subs)
             return res
     if sites >= MIN_SITES:
         res.update(kind="single", sites=sites, err="",
-                   subs=[{"url": src["url"], "name": src["name"] or "单仓", "sites": sites, "apis": apis}])
+                   subs=[{"url": fixed["url"], "name": fixed["name"] or "单仓",
+                          "sites": sites, "apis": apis}])
         return res
     hit = []
-    walk_entries(j, src["name"] or "多仓", hit)
-    subs = [h for h in hit if h["url"].strip() != src["url"].strip()]
+    walk_entries(j, fixed["name"] or "多仓", hit)
+    subs = [h for h in hit if h["url"].strip() != fixed["url"].strip()]
     if subs:
         res.update(kind="multi", sites=sites, err="", subs=subs)
         return res
     res.update(kind="empty", err=f"点播站点仅 {sites} 个、没有子仓")
     return res
+
+
+def rescue_source(url, tries=4):
+    """判失败之前，把加速前缀换一轮再确认一次——只有全都不通才算真失败"""
+    for u in proxy_variants(url)[:tries]:
+        try:
+            body, dt, code = http_get(u, timeout=12)
+        except Exception:
+            continue
+        if not (200 <= code < 300) or not body:
+            continue
+        j = load_json(body)
+        if j is None:
+            continue
+        sites, _ = analyse_sites(j)
+        multi = isinstance(j, dict) and isinstance(j.get("urls"), list) and any(
+            isinstance(x, dict) and str(x.get("url", "")).startswith("http") for x in j["urls"])
+        if sites >= MIN_SITES or multi:
+            return u
+    return None
 
 
 def measure_once(url, timeout=CONFIG_TIMEOUT):
@@ -449,6 +516,15 @@ def measure_once(url, timeout=CONFIG_TIMEOUT):
 
 def first_round(cand):
     r = measure_once(cand["url"])
+    if not r["ok"]:      # 当前前缀不通，换一个前缀再试，通了就用能通的那个
+        for alt in proxy_variants(cand["url"])[1:4]:
+            rr = measure_once(alt)
+            if rr["ok"]:
+                cand["url"] = alt
+                cand["key"] = origin_key(alt)
+                cand["switched"] = True
+                r = rr
+                break
     if not r["ok"]:
         cand.update(ok=False, err=r["err"], kbps=0.0, speeds=[])
         return cand
@@ -605,7 +681,24 @@ def main():
     for info in infos:
         keys = [origin_key(delivery_url(s["url"], proxy)) for s in info["subs"]]
         if any(k in alive_keys for k in keys):
-            ok_src.add(info["src"]["url"])
+            ok_src.add(info["src"].get("orig") or info["src"]["url"])
+
+    # 清单里写死的加速前缀可能只是那个前缀挂了：换一圈前缀再确认，全都不通才算失败
+    rescued = {}
+    for s in sources:
+        if s["url"] in ok_src:
+            continue
+        good = rescue_source(s["url"])
+        if good:
+            ok_src.add(s["url"])
+            rescued[s["url"]] = good
+
+    # 本轮换了前缀才通的地址，清单里也顺手改成能通的那个
+    fixmap = {}
+    for info in infos:
+        orig = info["src"].get("orig")
+        if info["src"].get("switched") and orig and orig != info["src"]["url"]:
+            fixmap[orig] = info["src"]["url"]
 
     removed = []
     new_sources = []
@@ -613,7 +706,10 @@ def main():
         u = s["url"]
         if u in ok_src:
             fails.pop(u, None)
-            new_sources.append(s)
+            item = {"url": fixmap.get(u, u), "name": s.get("name", "")}
+            new_sources.append(item)
+            if item["url"] != u:
+                fails.pop(item["url"], None)
             continue
         n = int(fails.get(u, 0)) + 1
         fails[u] = n
@@ -667,6 +763,7 @@ def main():
         f"- 每源测 {args.rounds} 轮；排序 = 中位速度 × 稳定性 × 成功率 × 播放系数",
         f"- 播放抽测：每个源挑最多 {PLAY_SITES} 个 http 接口，搜「{PLAY_WORD}」→ 取播放地址 → 试拉首字节",
         f"- 黑名单: {len(blocked)} 条",
+        "- 失败判定：换 gh-proxy.org / gh-proxy.com / ghfast.top 等前缀各试一次，全都不通才计 1 次失败",
         "", "## 排名（channels.json 的内容）", "",
         "| # | 名称 | 速度 | 稳定性 | 成功率 | 站点数 | 可播/可达 | 起播 | 资源加载 | 播放系数 | 来源地址 |",
         "|---|------|------|--------|--------|--------|-----------|------|----------|----------|----------|",
@@ -691,6 +788,14 @@ def main():
         L += ["", "## 本次自动删除（连续 2 次探测失败）", ""]
         for s, n in removed:
             L.append(f"- {s['name'] or s['url']} —— 连续失败 {n} 次：{s['url']}")
+    if rescued:
+        L += ["", "## 换加速前缀后救回（本轮未参与排名，未计入失败）", ""]
+        for u, good in rescued.items():
+            L.append(f"- {u.split('/')[-1]} —— 原地址不通，换前缀后可用：{good[:80]}")
+    if fixmap:
+        L += ["", "## 清单地址已自动换成能通的加速前缀", ""]
+        for old, new in fixmap.items():
+            L.append(f"- {old[:70]}  →  {new[:70]}")
     with open(args.report, "w", encoding="utf-8") as f:
         f.write("\n".join(L) + "\n")
     with open("results.json", "w", encoding="utf-8") as f:
