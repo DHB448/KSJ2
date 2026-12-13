@@ -1,14 +1,44 @@
 {
   "urls": [
-    { "url": "http://124.223.214.31:16/8888", "name": "推荐1080P" },
-    { "url": "https://cyao2q.github.io/files/xs.json", "name": "综艺XS" },
-    { "url": "https://gh-proxy.org/https://raw.githubusercontent.com/redscarful/xpg/refs/heads/main/tbs.json", "name": "土拨鼠" },
-    { "url": "http://xhztv.top/4k.json", "name": "xhztv 4K" },
-    { "url": "https://gh-proxy.org/https://raw.githubusercontent.com/ggrrttyyiii/CatVodSpider/refs/heads/main/json/demo.json", "name": "CatVod demo" },
-    { "url": "https://700sjro44343.vicp.fun/eggp/qzku/tv.json", "name": "奇迹库" },
-    { "url": "https://ztha.top/TVBox/GYCK.json", "name": "光影多仓" },
-    { "url": "https://ztha.top/TVBox/thdjk.json", "name": "挺好" },
-    { "url": "https://jihulab.com/kgsp/tv/raw/box/666.json", "name": "kgsp 666" },
-    { "url": "https://gh-proxy.com/https://raw.githubusercontent.com/xmbjm/svip/refs/heads/main/svip.json", "name": "svip" }
+    {
+      "url": "http://124.223.214.31:16/8888",
+      "name": "推荐1080P"
+    },
+    {
+      "url": "https://cyao2q.github.io/files/xs.json",
+      "name": "综艺XS"
+    },
+    {
+      "url": "https://gh-proxy.org/https://raw.githubusercontent.com/redscarful/xpg/refs/heads/main/tbs.json",
+      "name": "土拨鼠"
+    },
+    {
+      "url": "http://xhztv.top/4k.json",
+      "name": "xhztv 4K"
+    },
+    {
+      "url": "https://gh-proxy.org/https://raw.githubusercontent.com/ggrrttyyiii/CatVodSpider/refs/heads/main/json/demo.json",
+      "name": "CatVod demo"
+    },
+    {
+      "url": "https://700sjro44343.vicp.fun/eggp/qzku/tv.json",
+      "name": "奇迹库"
+    },
+    {
+      "url": "https://ztha.top/TVBox/GYCK.json",
+      "name": "光影多仓"
+    },
+    {
+      "url": "https://ztha.top/TVBox/thdjk.json",
+      "name": "挺好"
+    },
+    {
+      "url": "https://jihulab.com/kgsp/tv/raw/box/666.json",
+      "name": "kgsp 666"
+    },
+    {
+      "url": "https://gh-proxy.com/https://raw.githubusercontent.com/xmbjm/svip/refs/heads/main/svip.json",
+      "name": "svip"
+    }
   ]
 }
