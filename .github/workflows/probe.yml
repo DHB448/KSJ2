@@ -1,0 +1,66 @@
+name: 影视仓测速
+
+# 每天 22:30 UTC（北京时间次日 06:30）来一次，
+# 第一步会检查 channels.json 上次更新是否满 3 天，不满就直接跳过。
+on:
+  schedule:
+    - cron: "30 22 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: probe
+  cancel-in-progress: false
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 判断是否已满 3 天
+        id: gate
+        run: |
+          LAST=$(git log -1 --format=%ct -- channels.json 2>/dev/null || echo 0)
+          NOW=$(date +%s)
+          if [ -z "$LAST" ] || [ "$LAST" = "0" ]; then
+            DAYS=99
+          else
+            DAYS=$(( (NOW - LAST) / 86400 ))
+          fi
+          echo "距上次更新：${DAYS} 天"
+          if [ "$DAYS" -lt 3 ] && [ "${{ github.event_name }}" != "workflow_dispatch" ]; then
+            echo "run=no" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=yes" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-python@v5
+        if: steps.gate.outputs.run == 'yes'
+        with:
+          python-version: "3.12"
+
+      - name: 测速并生成 channels.json
+        if: steps.gate.outputs.run == 'yes'
+        env:
+          PROBE_NO_DELETE: "1"
+        run: python probe.py --rounds 3
+
+      - name: 提交结果
+        if: steps.gate.outputs.run == 'yes'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python push_github.py
+
+      - name: 显示结果
+        if: steps.gate.outputs.run == 'yes'
+        run: |
+          echo "=== channels.json ==="
+          cat channels.json
+          echo "=== report.md ==="
+          head -30 report.md
