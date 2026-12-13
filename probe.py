@@ -243,6 +243,17 @@ def load_list(remote_url, local_name, proxy):
     return out, fetched
 
 
+def write_sources(items, path="sources.json"):
+    """写成一行一个条目，方便在网页上肉眼编辑"""
+    lines = ["{", '  "urls": [']
+    for i, it in enumerate(items):
+        s = json.dumps({"url": it.get("url", ""), "name": it.get("name", "")}, ensure_ascii=False)
+        lines.append("    " + s + ("," if i < len(items) - 1 else ""))
+    lines += ["  ]", "}"]
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+
+
 def is_blocked(cand, blocked):
     if not blocked:
         return False
@@ -530,8 +541,10 @@ def main():
         json.dump(out, f, ensure_ascii=False, indent=2)
 
     if src_ok:
-        with open("sources.json", "w", encoding="utf-8") as f:
-            json.dump({"urls": new_sources}, f, ensure_ascii=False, indent=2)
+        write_sources(new_sources)
+    # 已经不在清单里的地址，失败计数一并清掉
+    keep = {s["url"] for s in new_sources}
+    fails = {k: v for k, v in fails.items() if k in keep}
     with open("fails.json", "w", encoding="utf-8") as f:
         json.dump({"counts": fails}, f, ensure_ascii=False, indent=2)
 
