@@ -405,7 +405,10 @@ def main():
     ap.add_argument("--out", default="channels.json")
     ap.add_argument("--report", default="report.md")
     ap.add_argument("--limit", type=int, default=0, help="只测清单里前 N 个地址，用于快速自检")
+    ap.add_argument("--no-delete", action="store_true",
+                    help="只测速不改清单（云端跑时用，避免机房网络误删国内源）")
     args = ap.parse_args()
+    no_delete = args.no_delete or os.environ.get("PROBE_NO_DELETE") == "1"
 
     t_start = time.time()
     PROXIES = pick_proxies()
@@ -506,10 +509,12 @@ def main():
             continue
         n = int(fails.get(u, 0)) + 1
         fails[u] = n
-        if n >= DELETE_AFTER:
+        if n >= DELETE_AFTER and not no_delete:
             removed.append((s, n))
         else:
             new_sources.append(s)
+    if no_delete:
+        fails = {}          # 云端跑不动清单，失败次数也不落盘
 
     # [6] 输出
     def clean_name(r):
@@ -540,13 +545,14 @@ def main():
     with open(args.out, "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, indent=2)
 
-    if src_ok:
+    write_back = src_ok and not no_delete and not args.limit
+    if write_back:
         write_sources(new_sources)
-    # 已经不在清单里的地址，失败计数一并清掉
-    keep = {s["url"] for s in new_sources}
-    fails = {k: v for k, v in fails.items() if k in keep}
-    with open("fails.json", "w", encoding="utf-8") as f:
-        json.dump({"counts": fails}, f, ensure_ascii=False, indent=2)
+        # 已经不在清单里的地址，失败计数一并清掉
+        keep = {s["url"] for s in new_sources}
+        fails = {k: v for k, v in fails.items() if k in keep}
+        with open("fails.json", "w", encoding="utf-8") as f:
+            json.dump({"counts": fails}, f, ensure_ascii=False, indent=2)
 
     ts = time.strftime("%Y-%m-%d %H:%M:%S")
     L = [
