@@ -23,9 +23,9 @@ if hasattr(sys.stdout, "reconfigure"):
 
 OWNER, REPO, BRANCH = "DHB448", "KSJ2", "main"
 FILES = ["probe.py", "top15.json", "report.md", "README.md", "push_github.py",
-         "update_daily.ps1", "pinned.json", "blocked.json"]
-# 这两个文件只做"首次创建"，之后以网页上的内容为准，避免覆盖你自己加的条目
-CREATE_ONLY = {"pinned.json", "blocked.json"}
+         "update_daily.ps1", "manual_multi.json", "manual_single.json", "blocked.json"]
+# 这几个文件只做"首次创建"，之后以网页上的内容为准，避免覆盖你自己加的条目
+CREATE_ONLY = {"manual_multi.json", "manual_single.json", "blocked.json"}
 COMMIT_MSG = "chore: 每日测速更新 top15"
 CTX = ssl.create_default_context()
 CTX.check_hostname = False

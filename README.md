@@ -1,8 +1,8 @@
-# KSJ2 · 影视仓每日测速多仓
+# KSJ2 · 影视仓多仓（每三天自动测速）
 
 从 [ShanguiL/tvbox-multi](https://github.com/ShanguiL/tvbox-multi) 的 `upstreams.json` 出发，
-把所有公开多仓里的**点播源**（单仓配置）全部拉下来实测，取**综合表现最好的 15 个**，
-生成一份影视仓可直接用的多仓地址，每天自动更新。
+把所有公开多仓里的**点播源**（单仓配置）全部拉下来实测，**每个源重复测 3 轮**，
+按「速度 × 稳定性 × 成功率」排序取前 15 个，生成影视仓可直接用的多仓地址。
 
 ## 影视仓里怎么用（多仓地址）
 
@@ -12,115 +12,117 @@
 https://gh-proxy.org/https://raw.githubusercontent.com/DHB448/KSJ2/main/top15.json
 ```
 
-网络能直连 GitHub 时，也可以用原始地址：
+能直连 GitHub 时也可以用原始地址：
 
 ```
 https://raw.githubusercontent.com/DHB448/KSJ2/main/top15.json
 ```
 
-打开后列表里 15 个仓库的名次后面带实测速度，例如 `夏夜免扫少量4k|112KB/s`。
+列表里每个仓库后面带实测速度和稳定度，例如 `L004仓|172KB/s·稳95%`。
+带 ⭐ 的是你手动添加的源。
 
 ## 文件说明
 
 | 文件 | 作用 |
 |------|------|
-| `probe.py` | 测速主程序：抓清单 → 展开多仓 → 逐个实测 → 输出 Top15 |
-| `pinned.json` | **预选仓清单**：自己固定保留的仓库写这里，每次都会排在最前面 |
-| `blocked.json` | **黑名单**：要永久剔除的仓库写这里，以后每天生成都不会再出现 |
+| `probe.py` | 测速主程序：抓清单 → 展开多仓 → 多轮实测 → 稳定性排序 → 输出 |
 | `top15.json` | 生成结果，影视仓读取的就是这个文件 |
-| `report.md` | 本次测速报告：Top15 明细 + 全部可用源排行 |
+| `report.md` | 本次测速报告：入选名单 + 全部可用源明细 |
+| `manual_multi.json` | **手动添加多仓地址**（填一个多仓地址，自动展开成它下面的所有单仓） |
+| `manual_single.json` | **手动添加单仓地址**（填一个具体仓库/点播源地址） |
+| `blocked.json` | 黑名单：永久剔除的仓库写这里 |
 | `push_github.py` | 通过 GitHub API 把结果写回本仓库（无需安装 git） |
-| `update_daily.ps1` | 每日任务入口：跑测速 + 推送 |
+| `update_daily.ps1` | 定时任务入口：跑测速 + 推送 |
 
-## 预选仓（自己固定保留的仓库）
+## 手动添加（重点）
 
-以后想长期保留某个仓库（哪怕它某天测速没进前 15），就加到 `pinned.json` 里：
+两个文件，按你要加的东西选一个，浏览器打开 → 铅笔图标 → 加一条 → **Commit changes**：
+
+**① 加多仓地址**（对方给的是一个多仓 JSON，里面还有一堆仓库）
 
 ```
-https://raw.githubusercontent.com/DHB448/KSJ2/main/pinned.json
+https://github.com/DHB448/KSJ2/edit/main/manual_multi.json
 ```
-
-**怎么加**：在浏览器打开上面这个地址（打不开就用 `https://gh-proxy.org/https://raw.githubusercontent.com/DHB448/KSJ2/main/pinned.json`）
-→ 右上角铅笔图标 → 在 `urls` 数组里加一条 → 点 **Commit changes**。格式：
 
 ```json
 {
   "urls": [
-    { "url": "https://你要保留的仓库地址.json", "name": "我的常用仓" },
-    { "url": "https://另一个仓库地址.json", "name": "备用仓" }
+    { "url": "https://某个多仓地址.json", "name": "朋友推荐的多仓" }
+  ]
+}
+```
+
+**② 加单仓地址**（对方给的是单个配置，打开就是一个仓库的线路）
+
+```
+https://github.com/DHB448/KSJ2/edit/main/manual_single.json
+```
+
+```json
+{
+  "urls": [
+    { "url": "https://某个单仓地址.json", "name": "我的常用仓" }
   ]
 }
 ```
 
 **规则**
 
-- 预选仓永远排在生成结果的最前面，名字带 📌，后面跟实测速度；万一打不开会标「离线」，但不会被删掉。
-- 它们占 15 个名额：预选 3 个，剩下的 12 个就由测速自动补。
-- 最多建议 15 条以内；改完不用管，第二天定时任务自动生效（想马上生效就手动跑一次 `update_daily.ps1`）。
-- 每日更新只做「首次创建」保护，**不会覆盖你在网页上改过的 `pinned.json`**，放心改。
+- 手动添加的源**永远排在最前**，名字带 ⭐，不参与排名、不会被测速淘汰（只要还能打开）。
+- 它们占 15 个名额：手动加 3 个，自动补 12 个。
+- 手动多仓会展开成它下面的所有单仓，按稳定性顺序排在你的名额里。
+- 拉不动的会跳过并在 `report.md` 里注明，不会让整份文件坏掉。
+- 定时更新只做「首次创建」保护，**不会覆盖你在网页上改过的这三个文件**。
 
-## 黑名单（永久剔除某个仓库）
+## 黑名单（永久剔除）
 
-遇到要验证码、要授权、内容不喜欢、加载失败的仓库，就加到 `blocked.json` 里永久拉黑：
-
-```
-https://raw.githubusercontent.com/DHB448/KSJ2/main/blocked.json
-```
-
-编辑方式同上（浏览器打开 → 铅笔 → 加一条 → Commit changes）：
+遇到要验证码、要授权、内容不喜欢的仓库，加到 `blocked.json`：
 
 ```json
 {
   "urls": [
-    { "url": "https://要拉黑的仓库地址.json", "name": "仓库名" }
+    { "url": "http://47.96.82.41:5188/api.json", "name": "软件" }
   ]
 }
 ```
 
-命中规则：**地址相同**、**真实地址相同**（换了加速前缀也能认出来）、**名字相同**三者之一就剔除。
-所以就算你不确定地址，只写 `"name": "小马"` 也能拦住同名仓库。拉黑后当天手动跑一次就生效，
-之后每天定时任务都不会再把它放回名单。
+按**地址**、**真实地址**、**名字**三种方式任选其一命中就会剔除；拉黑后永久不会再进名单。
 
-## 判定规则
+## 判定与排序规则
 
-1. **展开**：120 个公开多仓 → 去重后约 600 条单仓配置地址（按真实地址去重，同一源的多条线路只留最快的）。
+1. **展开**：120 个公开多仓 → 去重后约 600 条单仓配置地址（按真实地址去重）。
 2. **可用**：HTTP 200、能解析成 JSON、点播站点（type 0/1/3 且有 http 接口）不少于 5 个。
-3. **测速**：实测配置下载耗时与体积，算出 KB/s。
-4. **抽测**：对靠前的源，取最多 3 个点播接口，用真实搜索请求（`ac=detail&wd=庆余年`，失败再试 `ac=list`）验证是否真能返回数据。
-5. **排序**：`综合得分 = KB/s × (0.35 + 0.65 × 接口可用率)`，速度和接口可用性同时计入。
+3. **多轮实测**：所有源先测 1 轮筛可用；再对靠前的 120 个（手动添加的全部在内）**重复测 3 轮**。
+4. **稳定性**：`稳定度 = 最慢一轮 ÷ 中位速度`（1.00 表示三轮几乎一模一样快）。
+5. **排序**：`综合得分 = 中位速度 × (0.5 + 0.5 × 稳定度) × (0.5 + 0.5 × 成功率)`。
+   速度为 0 或三轮都拉不到的，直接出局。
 
-> 说明：蜘蛛仓（`csp_` 接口）走 jar 包，HTTP 抽测测不到，接口可用率记 0；
-> 这类源只要配置本身快、站点多，仍会进榜。
+> 说明：蜘蛛仓（`csp_` 接口）走 jar 包，配置能拉就算可用；接口抽测只对入选的前 20 个做一次，仅作参考。
 
-## 每日自动更新
+## 自动更新：每三天一次
 
-本机已建 Windows 计划任务 **`KSJ2影视仓测速`**，每天 **06:30** 执行：
+本机 Windows 计划任务 **`KSJ2影视仓测速`**，**每 3 天 06:30** 执行：
 
 ```
 %USERPROFILE%\.ksj2\update_daily.ps1
 ```
 
-流程：`probe.py` 生成新结果 → `push_github.py` 提交到本仓库 `main`。
-运行日志写在 `%USERPROFILE%\.ksj2\probe.log`。
+流程：`probe.py` 生成新结果 → `push_github.py` 提交到本仓库 `main`（只提交有变化的文件，一次一个 commit）。
+日志在 `%USERPROFILE%\.ksj2\probe.log`。
 
 令牌读取顺序：环境变量 `GITHUB_TOKEN` → `%USERPROFILE%\.ksj2\token.txt`
 （Fine-grained token，对本仓库有 `Contents: Read and write`）。
 
-- 电脑没开的那天不会更新，`top15.json` 保持上一次结果，正常使用不受影响。
-- 改时间：任务计划程序里找 `KSJ2影视仓测速` → 触发器 → 修改。
-- 手动跑一次：`%USERPROFILE%\.ksj2\update_daily.ps1` 上右键「使用 PowerShell 运行」，或 `schtasks /Run /TN "KSJ2影视仓测速"`。
+- 电脑没开的那次不会更新，`top15.json` 保持上次结果，正常使用不受影响。
+- 想立刻跑一次：`schtasks /Run /TN "KSJ2影视仓测速"`，或对 `update_daily.ps1` 右键「使用 PowerShell 运行」。
+- 想改频率：任务计划程序里找该任务改触发器。
 
 ## 本地手动重跑
 
 ```powershell
-python probe.py --top 15
-# 可选参数：--deep 80（抽测前 N 名）--out top15.json --report report.md
+python probe.py --top 15 --rounds 3 --shortlist 120
+# 快速自检：python probe.py --limit 60 --shortlist 25
 ```
 
-只依赖 Python 3 标准库，不需要第三方包。GitHub raw 不通时会自动切换到可用的加速前缀
+只依赖 Python 3 标准库。GitHub raw 不通时会自动切换到可用的加速前缀
 （gh-proxy.org / gh-proxy.com / ghfast.top 实测挑最快的）。
-
-## 备注
-
-云端 GitHub Actions 方案本次未启用：一是当前令牌没有 `Workflows` 权限，二来云端机房的测速结果
-和国内宽带差异较大。如需云端兜底，可在令牌加上 `Workflows: Read and write` 后自行添加 workflow。
