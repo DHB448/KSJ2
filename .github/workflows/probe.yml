@@ -47,8 +47,6 @@ jobs:
 
       - name: 测速并生成 channels.json
         if: steps.gate.outputs.run == 'yes'
-        env:
-          PROBE_NO_DELETE: "1"
         run: python probe.py --rounds 3
 
       - name: 提交结果
