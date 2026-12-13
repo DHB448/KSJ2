@@ -1,8 +1,10 @@
-﻿# Daily job: probe sources -> generate top15 -> push to GitHub
+﻿# Every-3-days job: probe sources -> generate top15 -> push to GitHub
 $ErrorActionPreference = 'Continue'
 try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch {}
 $dir = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $dir
+$env:PYTHONUTF8 = '1'
+$env:PYTHONIOENCODING = 'utf-8'
 $log = Join-Path $dir 'probe.log'
 "[$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')] start" | Out-File -FilePath $log -Encoding utf8
 
