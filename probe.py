@@ -464,11 +464,27 @@ def main():
         used.add(r["key"])
     picks = picks[: args.top]
 
+    # 重名处理：同名仓库用地址末段区分（如 xxx·tvbox），仍重复再加序号
+    used_names = set()
+    for r in picks:
+        nm = clean_name(r)
+        if nm in used_names:
+            tail = r["url"].split("?")[0].rstrip("/").split("/")[-1]
+            tail = tail[:-5] if tail.lower().endswith(".json") else tail
+            tail = tail[:12] or "x"
+            cand, k = f"{nm}·{tail}", 2
+            while cand in used_names:
+                cand = f"{nm}·{tail}-{k}"
+                k += 1
+            nm = cand
+        used_names.add(nm)
+        r["_label"] = f"{nm}|{r['med']:.0f}KB/s·稳{r['stab']*100:.0f}%"
+
     for r in picks[:20]:
         r["api_alive"] = api_alive(r)
 
     multi = {"urls": [{"url": pct(r["url"]),
-                       "name": ("⭐" if r.get("manual") else "") + label(r)} for r in picks]}
+                       "name": ("⭐" if r.get("manual") else "") + r["_label"]} for r in picks]}
     with open(args.out, "w", encoding="utf-8") as f:
         json.dump(multi, f, ensure_ascii=False, indent=2)
 
