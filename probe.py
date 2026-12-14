@@ -3,12 +3,13 @@
 """
 影视仓 / TVBox 测速聚合器 v3
 
-数据来源分两档，多仓、单仓可以混着填，程序自动识别：
-  sources.json  主力档 → 输出 channels.json
-  pool.json     备选池 → 输出 channels_pool.json
+两个文件分工：
+  sources.json  空白入口 —— 你把新仓贴进来（格式 {"urls":[{"url":"...","name":"..."}]}）
+  pool.json     累积总库 —— 脚本把入口里的条目并进来（按真实地址去重），一条都不丢
   1. 单仓地址  → 直接测速
   2. 多仓地址  → 展开成它下面的所有单仓，逐个测速
-  3. 两档合并去重后统一测 N 轮，各自按「速度（稳定性修正）× 播放系数」排序
+  3. 累积库全量去重后统一测 N 轮，按「速度（稳定性修正）× 播放系数」排序
+  4. 输出 channels.json（唯一的多仓地址），并清空入口文件等下一批
   4. 同一地址连续 4 次探测失败 / 没有点播站点 → 自动从所属档位里删除
 
 用法:
@@ -34,7 +35,7 @@ if hasattr(sys.stdout, "reconfigure"):
 
 RAW_BASE = "https://raw.githubusercontent.com/DHB448/KSJ2/main/"
 SOURCES_URL = RAW_BASE + "sources.json"   # 主力清单：你手动挑的
-POOL_URL = RAW_BASE + "pool.json"         # 备选池：批量粘贴累积的
+POOL_URL = RAW_BASE + "pool.json"         # 累积总库：所有提交过的仓都攒在这里
 BLOCKED_URL = RAW_BASE + "blocked.json"   # 黑名单
 FAILS_URL = RAW_BASE + "fails.json"       # 失败计数（连续 4 次才删）
 PIN_URL = RAW_BASE + "pinned.json"        # 永不删除名单（失败多少次都留着）
@@ -618,7 +619,6 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--rounds", type=int, default=3, help="每个源测几轮，用于算稳定性")
     ap.add_argument("--out", default="channels.json")
-    ap.add_argument("--pool-out", default="channels_pool.json", help="备选池的输出文件")
     ap.add_argument("--report", default="report.md")
     ap.add_argument("--limit", type=int, default=0, help="只测清单里前 N 个地址，用于快速自检")
     ap.add_argument("--no-delete", action="store_true",
@@ -630,13 +630,20 @@ def main():
     PROXIES = pick_proxies()
     proxy = PROXIES[0] if PROXIES else ""
 
-    sources, src_ok = load_list(SOURCES_URL, "sources.json", proxy)
+    # sources.json = 空白入口（你往里贴新仓），pool.json = 累积总库（脚本自己长）
+    inbox, inbox_ok = load_list(SOURCES_URL, "sources.json", proxy)
     pool, pool_ok = load_list(POOL_URL, "pool.json", proxy)
-    for s in sources:
-        s["group"] = "main"
-    for s in pool:
-        s["group"] = "pool"
-    all_src = sources + pool
+    pool_keys = {origin_key(x["url"]) for x in pool}
+    merged = []
+    for it in inbox:
+        k = origin_key(it["url"])
+        if k in pool_keys:
+            continue
+        pool_keys.add(k)
+        pool.append({"url": it["url"], "name": it.get("name", "")})
+        merged.append(it)
+    sources = pool                      # 测速、排序、删除，全部只针对累积库
+    all_src = pool
     blocked, _ = load_list(BLOCKED_URL, "blocked.json", proxy)
     pins = load_pins(proxy)
     fail_raw, fail_ok = [], False
@@ -654,7 +661,8 @@ def main():
             except Exception:
                 fail_obj = {}
     fails = fail_obj.get("counts") if isinstance(fail_obj.get("counts"), dict) else {}
-    print(f"[1/6] 主力 {len(sources)} 条 + 备选池 {len(pool)} 条；黑名单 {len(blocked)} 条；失败记录 {len(fails)} 条")
+    print(f"[1/6] 累积库 {len(pool)-len(merged)} 条 + 本次新增 {len(merged)} 条 = {len(pool)} 条；"
+          f"黑名单 {len(blocked)} 条；失败记录 {len(fails)} 条")
 
     if args.limit:
         all_src = all_src[: args.limit]
@@ -666,18 +674,16 @@ def main():
         for r in ex.map(probe_source, all_src):
             infos.append(r)
             tag = {"single": "单仓", "multi": f"多仓/{len(r['subs'])}子仓", "empty": "无可用站点", "fail": "打不开"}[r["kind"]]
-            grp = "主力" if r["src"].get("group") == "main" else "备选"
-            print(f"     [{grp}/{tag}] {r['src']['name'] or r['src']['url'][:50]}  {r['err']}")
+            grp = ""
+            print(f"     [{tag}] {r['src']['name'] or r['src']['url'][:50]}  {r['err']}")
 
     subs_all = []
     for r in infos:
         for s in r["subs"]:
             subs_all.append({"url": s["url"], "name": s.get("name") or "",
                              "sites": s.get("sites", 0), "apis": s.get("apis") or [],
-                             "src": r["src"]["url"], "src_name": r["src"]["name"],
-                             "group": r["src"].get("group", "main")})
-    # 去重（同一真实地址只留一条），主力优先保留
-    subs_all.sort(key=lambda x: 0 if x.get("group") == "main" else 1)
+                             "src": r["src"]["url"], "src_name": r["src"]["name"]})
+    # 去重（同一真实地址只留一条）
     seen, cands = set(), []
     for s in subs_all:
         u = delivery_url(s["url"], proxy)
@@ -686,8 +692,7 @@ def main():
         seen.add(u)
         cands.append({"url": u, "key": origin_key(u), "name": (s["name"] or "").strip(),
                       "origin": s["src_name"] or "清单", "src": s["src"],
-                      "sites": s["sites"], "apis": s["apis"],
-                      "group": s.get("group", "main")})
+                      "sites": s["sites"], "apis": s["apis"]})
     if blocked:
         before = len(cands)
         cands = [c for c in cands if not is_blocked(c, blocked)]
@@ -727,8 +732,6 @@ def main():
             r["score"] = round(r["score"] * mult, 1)
 
     ranked = sorted(alive, key=lambda r: (-r["score"], r.get("play_ms") or 9e9))
-    ranked_main = [r for r in ranked if r.get("group") == "main"]
-    ranked_pool = [r for r in ranked if r.get("group") != "main"]
 
     # 每个清单地址本轮的成功/失败，用于计数与自动删除
     # 用真实地址（origin_key）判断，避免同一个仓既被清单直接收录、又是别的多仓子项时被误判为失败
@@ -758,30 +761,29 @@ def main():
 
     removed = []
     pinned_fail = []
-    new_sources, new_pool = [], []
-    for lst, out_list in ((sources, new_sources), (pool, new_pool)):
-        for s in lst:
-            u = s["url"]
-            if u in ok_src:
-                fails.pop(u, None)
-                item = {"url": fixmap.get(u, u), "name": s.get("name", "")}
-                out_list.append(item)
-                if item["url"] != u:
-                    fails.pop(item["url"], None)
-                continue
-            n = int(fails.get(u, 0)) + 1
-            if n >= DELETE_AFTER and not no_delete:
-                if is_pinned(u, pins):
-                    # 永不删除名单里的地址：失败也留着，计数封顶不无限涨
-                    fails[u] = DELETE_AFTER
-                    pinned_fail.append((s, n))
-                    out_list.append({"url": fixmap.get(u, u), "name": s.get("name", "")})
-                    continue
-                fails[u] = n
-                removed.append((s, n))
+    new_pool = []
+    for s in pool:
+        u = s["url"]
+        if u in ok_src:
+            fails.pop(u, None)
+            item = {"url": fixmap.get(u, u), "name": s.get("name", "")}
+            new_pool.append(item)
+            if item["url"] != u:
+                fails.pop(item["url"], None)
+            continue
+        n = int(fails.get(u, 0)) + 1
+        if n >= DELETE_AFTER and not no_delete:
+            if is_pinned(u, pins):
+                # 永不删除名单里的地址：失败也留着，计数封顶不无限涨
+                fails[u] = DELETE_AFTER
+                pinned_fail.append((s, n))
+                new_pool.append({"url": fixmap.get(u, u), "name": s.get("name", "")})
                 continue
             fails[u] = n
-            out_list.append({"url": u, "name": s.get("name", "")})
+            removed.append((s, n))
+            continue
+        fails[u] = n
+        new_pool.append({"url": u, "name": s.get("name", "")})
     if no_delete:
         fails = {}          # 云端跑不动清单，失败次数也不落盘
 
@@ -809,26 +811,23 @@ def main():
             r["_label"] = f"{nm}|{r['med']:.0f}KB/s·稳{r['stab']*100:.0f}%"
         return items
 
-    tag_group(ranked_main)
-    tag_group(ranked_pool)
+    tag_group(ranked)
 
     def dump(path, items):
         out = {"urls": [{"url": pct(r["url"]), "name": r["_label"]} for r in items]}
         with open(path, "w", encoding="utf-8") as f:
             json.dump(out, f, ensure_ascii=False, indent=2)
 
-    dump(args.out, ranked_main)
-    if ranked_pool:
-        dump(args.pool_out, ranked_pool)
+    dump(args.out, ranked)
 
     write_back = not no_delete and not args.limit
     if write_back:
-        if src_ok:
-            write_sources(new_sources, "sources.json")
-        if pool_ok:
-            write_sources(new_pool, "pool.json")
+        write_sources(new_pool, "pool.json")
+        # 新增入口里的东西已经并进累积库，把入口清空，留着下次继续贴
+        if inbox_ok and merged:
+            write_sources([], "sources.json")
         # 已经不在任一清单里的地址，失败计数一并清掉
-        keep = {s["url"] for s in new_sources} | {s["url"] for s in new_pool}
+        keep = {s["url"] for s in new_pool}
         fails = {k: v for k, v in fails.items() if k in keep}
         with open("fails.json", "w", encoding="utf-8") as f:
             json.dump({"counts": fails}, f, ensure_ascii=False, indent=2)
@@ -837,14 +836,15 @@ def main():
     L = [
         "# 影视仓点播源测速报告", "",
         f"- 生成时间: {ts}（耗时 {time.time()-t_start:.0f}s）",
-        f"- 主力清单 sources.json: {len(sources)} 条 → 测到 {len(ranked_main)} 条（写入 channels.json）",
-        f"- 备选池 pool.json: {len(pool)} 条 → 测到 {len(ranked_pool)} 条（写入 channels_pool.json）",
-        f"- 合并去重后共测 {len(cands)} 条点播源，可用 {len(alive)} 条",
+        f"- 累积库 pool.json: 原有 {len(pool)-len(merged)} 条 + 本次新增 {len(merged)} 条 = {len(pool)} 条",
+        f"- 展开去重后共测 {len(cands)} 条点播源，可用 {len(alive)} 条，写入 channels.json {len(ranked)} 条",
         f"- 每源测 {args.rounds} 轮；排序 = 中位速度 × 稳定性 × 成功率 × 播放系数",
         f"- 播放抽测：每个源挑最多 {PLAY_SITES} 个 http 接口，搜「{PLAY_WORD}」→ 取播放地址 → 试拉首字节",
         f"- 黑名单: {len(blocked)} 条；永不删除: {len(pins)} 条",
         "- 失败判定：换 gh-proxy.org / gh-proxy.com / ghfast.top 等前缀各试一次，全都不通才计 1 次失败",
     ]
+    if merged:
+        L.append("- 本次并入的新地址: " + "、".join((m.get("name") or m["url"])[:18] for m in merged[:12]))
 
     HEAD = ["| # | 名称 | 速度 | 稳定性 | 成功率 | 站点数 | 可播/可达 | 起播 | 资源加载 | 播放系数 | 来源地址 |",
             "|---|------|------|--------|--------|--------|-----------|------|----------|----------|----------|"]
@@ -861,30 +861,25 @@ def main():
                        f"{r.get('play_mult','-')} | {r['url'][:70]} |")
         return out
 
-    L += ["", f"## 主力档（channels.json，{len(ranked_main)} 条）", ""]
-    L += HEAD + rows(ranked_main) if ranked_main else ["（本轮主力清单没有测到可用源）"]
-    L += ["", f"## 备选档（channels_pool.json，{len(ranked_pool)} 条）", ""]
-    L += HEAD + rows(ranked_pool) if ranked_pool else ["（本轮备选池没有测到可用源）"]
+    L += ["", f"## 排名（channels.json，{len(ranked)} 条）", ""]
+    L += HEAD + rows(ranked) if ranked else ["（本轮没有测到可用源）"]
 
-    L += ["", "## 清单地址探测结果", "", "| 档位 | 地址 | 类型 | 结果 |", "|---|---|---|---|"]
+    L += ["", "## 累积库地址探测结果", "", "| 地址 | 类型 | 结果 |", "|---|---|---|"]
     for r in infos:
         kind = {"single": "单仓", "multi": f"多仓（{len(r['subs'])} 子仓）",
                 "empty": "无可用站点", "fail": "打不开"}[r["kind"]]
         orig = r["src"].get("orig") or r["src"]["url"]
         res = "正常" if orig in ok_src else (r["err"] or "全部子源不可用")
-        grp = "主力" if r["src"].get("group") == "main" else "备选"
-        L.append(f"| {grp} | {r['src']['name'] or '—'} | {kind} | {res} |")
+        L.append(f"| {r['src']['name'] or '—'} | {kind} | {res} |")
 
     if removed:
         L += ["", f"## 本次自动删除（连续 {DELETE_AFTER} 次探测失败）", ""]
         for s, n in removed:
-            grp = "主力" if s.get("group") == "main" else "备选"
-            L.append(f"- [{grp}] {s['name'] or s['url']} —— 连续失败 {n} 次：{s['url']}")
+            L.append(f"- {s['name'] or s['url']} —— 连续失败 {n} 次：{s['url']}")
     if pinned_fail:
         L += ["", "## 永不删除（已在 pinned.json，失败也不删）", ""]
         for s, n in pinned_fail:
-            grp = "主力" if s.get("group") == "main" else "备选"
-            L.append(f"- [{grp}] {s['name'] or s['url']} —— 已连续失败 {n} 次，按名单保留：{s['url']}")
+            L.append(f"- {s['name'] or s['url']} —— 已连续失败 {n} 次，按名单保留：{s['url']}")
     if rescued:
         L += ["", "## 换加速前缀后救回（本轮未参与排名，未计入失败）", ""]
         for u, good in rescued.items():
@@ -896,18 +891,12 @@ def main():
     with open(args.report, "w", encoding="utf-8") as f:
         f.write("\n".join(L) + "\n")
     with open("results.json", "w", encoding="utf-8") as f:
-        json.dump({"main": ranked_main, "pool": ranked_pool}, f, ensure_ascii=False, indent=1)
+        json.dump(ranked, f, ensure_ascii=False, indent=1)
 
-    print(f"[6/6] 输出 {args.out}（主力 {len(ranked_main)} 条）"
-          + (f" / {args.pool_out}（备选 {len(ranked_pool)} 条）" if ranked_pool else "")
-          + f" / {args.report}")
-    for title, items in (("主力", ranked_main), ("备选", ranked_pool)):
-        if not items:
-            continue
-        print(f"  --- {title} ---")
-        for i, r in enumerate(items, 1):
-            print(f"  {i:>2}. {r['med']:>6.0f}KB/s 稳{r['stab']*100:>3.0f}% 成功{r['sr']*100:>3.0f}%  "
-                  f"{r['_label'][:40]}")
+    print(f"[6/6] 输出 {args.out}（{len(ranked)} 条）/ {args.report}")
+    for i, r in enumerate(ranked, 1):
+        print(f"  {i:>2}. {r['med']:>6.0f}KB/s 稳{r['stab']*100:>3.0f}% 成功{r['sr']*100:>3.0f}%  "
+              f"{r['_label'][:40]}")
     if removed:
         print("自动删除:", ", ".join((s['name'] or s['url']) for s, _ in removed))
 

@@ -1,42 +1,36 @@
 # KSJ2 · 影视仓点播源测速（每三天自动跑）
 
-清单分成两档，互不干扰：
+两个文件分工，一个负责「进」，一个负责「攒」：
 
-| 档位 | 清单文件 | 输出 | 放什么 |
-|---|---|---|---|
-| 主力 | `sources.json` | `channels.json` | 你自己挑的、确认能用的 |
-| 备选 | `pool.json` | `channels_pool.json` | 批量粘贴进来的、想留着慢慢试的 |
+| 文件 | 角色 | 你动不动它 |
+|---|---|---|
+| `sources.json` | **空白入口**，专门给你贴新仓用 | 往里面加，加完不用管 |
+| `pool.json` | **累积总库**，所有提交过的仓都攒在这 | 不用动，脚本自己维护 |
+| `channels.json` | 唯一输出：累积库测速排序后的多仓地址 | 影视仓读它 |
 
-两档合并去重后一起测速，各自按**速度（稳定性修正）× 播放系数**排序，
-各自输出一个多仓地址。同一地址连续 4 次失败，才从它所在的那一档里删。
+流程：你把新仓贴进 `sources.json` → 下一轮测速时脚本把这些条目**并入** `pool.json`（按真实地址去重，重复的不加、旧的不会丢）→ 清空 `sources.json` 等下一批 → 从 `pool.json` 全量测速排序 → 输出 `channels.json`。
 
 ## 影视仓里怎么用
 
-在影视仓 →「配置地址」/「切换多仓仓库」里填（国内直连可用）：
-
-主力档：
+在影视仓 →「配置地址」/「切换多仓仓库」里填这一条（国内直连可用）：
 
 ```
 https://gh-proxy.org/https://raw.githubusercontent.com/DHB448/KSJ2/main/channels.json
 ```
 
-备选档（想再挂一个仓库时填这个）：
-
-```
-https://gh-proxy.org/https://raw.githubusercontent.com/DHB448/KSJ2/main/channels_pool.json
-```
-
 能直连 GitHub 时也可以用原始地址（把前缀 `https://gh-proxy.org/` 去掉）。
 
 列表里每个仓库后面带实测速度和稳定度，例如 `kgsp 666|97KB/s·稳63%`。
-**测到几个就输出几个**，不再固定条数。
+**测到几个就输出几个**，不固定条数。
 
-## 加源 / 删源（两个文件，各管一档）
+## 加源（只改空白入口这一个文件）
 
-主力档（你自己挑的）：`https://github.com/DHB448/KSJ2/edit/main/sources.json`
-备选池（批量攒的）：`https://github.com/DHB448/KSJ2/edit/main/pool.json`
+```
+https://github.com/DHB448/KSJ2/edit/main/sources.json
+```
 
-浏览器打开 → 铅笔图标 → **在 `"urls": [` 里面插入一条** → **Commit changes**：
+浏览器打开 → 铅笔图标 → 在 `"urls": [` 里面插入一条 → **Commit changes**。
+文件初始是空的 `{"urls": []}`，加完长这样：
 
 ```json
 {
@@ -47,16 +41,16 @@ https://gh-proxy.org/https://raw.githubusercontent.com/DHB448/KSJ2/main/channels
 }
 ```
 
-- **插入**才是累积；整段替换会把旧的冲掉。
+- 加多少条都行，一次贴一批也可以，脚本会全部并进累积库。
 - 每条之间用英文逗号，最后一条末尾不要逗号。
 - 不用管它是多仓还是单仓，程序自己判断。
 - 名字随便起，会显示在影视仓的仓库列表里。
-- 下一轮测速（每 3 天）自动生效，不用手动触发。
+- 并入后 `sources.json` 会被清空（内容已经进 `pool.json` 了），下次继续往里贴。
 
 ## 自动删除规则
 
 同一个地址**连续 4 次**探测失败（打不开、不是 JSON、或者连 5 个点播站点都凑不出来），
-就自动从 `sources.json` 里删掉，并在 `report.md` 里留一条记录。
+就自动从 `pool.json`（累积库）里删掉，并在 `report.md` 里留一条记录。
 失败计数存在 `fails.json`，成功一次就清零。
 
 **判失败前会先换加速前缀再试一轮**：`gh-proxy.org` / `gh-proxy.com` / `ghfast.top` / `ghproxy.net` /
@@ -93,11 +87,10 @@ https://github.com/DHB448/KSJ2/edit/main/pinned.json
 
 | 文件 | 作用 |
 |------|------|
-| `sources.json` | **主力清单**：你手挑的源，多仓/单仓混填 → 输出 `channels.json` |
-| `pool.json` | **备选池**：批量攒的源 → 输出 `channels_pool.json` |
-| `channels.json` | 主力档结果，影视仓主力仓库读这个 |
-| `channels_pool.json` | 备选档结果，想再挂一个仓库时读这个 |
-| `report.md` | 本次报告：两档排名表（含可播/起播/资源加载）+ 清单探测结果 + 自动删除记录 |
+| `sources.json` | **空白入口**：贴新仓的地方，并入后自动清空 |
+| `pool.json` | **累积总库**：所有提交过的仓都在这，测速排序只认它 |
+| `channels.json` | 唯一输出，影视仓读这个多仓地址 |
+| `report.md` | 本次报告：排名表（含可播/起播/资源加载）+ 累积库探测结果 + 新增/删除记录 |
 | `fails.json` | 各地址的连续失败次数 |
 | `blocked.json` | 黑名单：永久剔除（按地址 / 真实地址 / 名字命中） |
 | `pinned.json` | 永不删除名单：命中片段就永不自动删除 |
