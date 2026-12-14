@@ -2,47 +2,47 @@
   "urls": [
     {
       "url": "https://gh-proxy.com/https://raw.githubusercontent.com/xmbjm/svip/refs/heads/main/svip.json",
-      "name": "svip|2012KB/s·稳92%"
+      "name": "svip|610KB/s·稳70%"
     },
     {
       "url": "https://cyao2q.github.io/files/xs.json",
-      "name": "综艺XS|2109KB/s·稳97%"
+      "name": "综艺XS|574KB/s·稳95%"
     },
     {
       "url": "https://gh-proxy.com/https://raw.githubusercontent.com/gaotianliuyun/gao/master/js.json",
-      "name": "🚀高天流云|1035KB/s·稳58%"
-    },
-    {
-      "url": "http://xhztv.top/4k.json",
-      "name": "xhztv 4K|143KB/s·稳96%"
+      "name": "🚀高天流云|335KB/s·稳79%"
     },
     {
       "url": "https://gh-proxy.org/https://raw.githubusercontent.com/ggrrttyyiii/CatVodSpider/refs/heads/main/json/demo.json",
-      "name": "CatVod demo|92KB/s·稳87%"
-    },
-    {
-      "url": "https://jihulab.com/kgsp/tv/raw/box/666.json",
-      "name": "kgsp 666|82KB/s·稳95%"
+      "name": "CatVod demo|170KB/s·稳89%"
     },
     {
       "url": "https://gh-proxy.org/https://raw.githubusercontent.com/redscarful/xpg/refs/heads/main/tbs.json",
-      "name": "土拨鼠|86KB/s·稳94%"
+      "name": "土拨鼠|144KB/s·稳95%"
+    },
+    {
+      "url": "http://xhztv.top/4k.json",
+      "name": "xhztv 4K|130KB/s·稳100%"
+    },
+    {
+      "url": "https://jihulab.com/kgsp/tv/raw/box/666.json",
+      "name": "kgsp 666|88KB/s·稳99%"
     },
     {
       "url": "https://szyyds.cn/tv/x.json",
-      "name": "🚀小马线路|29KB/s·稳94%"
-    },
-    {
-      "url": "http://home.jundie.top:81/top98.json",
-      "name": "🚀俊佬在线|15KB/s·稳98%"
+      "name": "🚀小马线路|32KB/s·稳82%"
     },
     {
       "url": "https://ztha.top/TVBox/thdjk.json",
-      "name": "📛挺好分享|12KB/s·稳96%"
+      "name": "📛挺好分享|13KB/s·稳98%"
+    },
+    {
+      "url": "http://home.jundie.top:81/top98.json",
+      "name": "🚀俊佬在线|17KB/s·稳50%"
     },
     {
       "url": "https://700sjro44343.vicp.fun/eggp/qzku/tv.json",
-      "name": "奇迹库|7KB/s·稳95%"
+      "name": "奇迹库|14KB/s·稳42%"
     }
   ]
 }
