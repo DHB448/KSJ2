@@ -1,52 +1,52 @@
 {
   "urls": [
     {
-      "url": "https://gh-proxy.org/https://raw.githubusercontent.com/niubihu1/tvbox/main/1.json",
-      "name": "🐯牛虎 ┃ 豆瓣热播|1132KB/s·稳77%"
-    },
-    {
       "url": "http://raw.liucn.cc/box/m.json",
-      "name": "👑刘备线路 ┃ 经典整合|1290KB/s·稳41%"
+      "name": "👑刘备线路 ┃ 经典整合|1409KB/s·稳90%"
     },
     {
-      "url": "https://gh-proxy.com/https://raw.githubusercontent.com/qist/tvbox/refs/heads/master/xiaosa/api.json",
-      "name": "🌟潇洒线路 ┃ 优质备用|553KB/s·稳86%"
+      "url": "https://gh-proxy.org/https://raw.githubusercontent.com/niubihu1/tvbox/main/1.json",
+      "name": "🐯牛虎 ┃ 豆瓣热播|1141KB/s·稳50%"
     },
     {
       "url": "https://gh-proxy.org/https://raw.githubusercontent.com/gaotianliuyun/gao/master/js.json",
-      "name": "☁️高天流云 ┃ 极速专线|482KB/s·稳98%"
+      "name": "☁️高天流云 ┃ 极速专线|658KB/s·稳89%"
     },
     {
       "url": "https://gh-proxy.org/raw.githubusercontent.com/yw88075/tvbox/main/yw.json",
-      "name": "👿心魔线路 ┃ 极速专线|588KB/s·稳95%"
+      "name": "👿心魔线路 ┃ 极速专线|628KB/s·稳93%"
     },
     {
       "url": "https://gh-proxy.org/https://raw.githubusercontent.com/qist/tvbox/master/jsm.json",
-      "name": "🌱道长线路 ┃ DRPY旗舰|491KB/s·稳67%"
+      "name": "🌱道长线路 ┃ DRPY旗舰|461KB/s·稳76%"
+    },
+    {
+      "url": "https://gh-proxy.com/https://raw.githubusercontent.com/qist/tvbox/refs/heads/master/xiaosa/api.json",
+      "name": "🌟潇洒线路 ┃ 优质备用|391KB/s·稳56%"
     },
     {
       "url": "https://gh-proxy.org/https://raw.githubusercontent.com/xyq254245/xyqonlinerule/main/XYQTVBox.json",
-      "name": "🌸香雅情线 ┃ 经典XYQ|329KB/s·稳94%"
-    },
-    {
-      "url": "https://gh-proxy.org/https://raw.githubusercontent.com/zhoujck/config/main/box",
-      "name": "🚀周J线路 ┃ 备用维护|85KB/s·稳70%"
+      "name": "🌸香雅情线 ┃ 经典XYQ|367KB/s·稳94%"
     },
     {
       "url": "https://ghfast.top/https://raw.githubusercontent.com/HeChengChaXiu/tvbox/main/hccx.json",
-      "name": "🍵荷城茶秀 ┃ 道长经典|92KB/s·稳44%"
+      "name": "🍵荷城茶秀 ┃ 道长经典|100KB/s·稳97%"
     },
     {
       "url": "http://xhztv.top/dc/%E9%A5%AD%E5%A4%AA%E7%A1%AC/api.json",
-      "name": "📦小盒子线 ┃ 精品多线|70KB/s·稳43%"
+      "name": "📦小盒子线 ┃ 精品多线|81KB/s·稳98%"
+    },
+    {
+      "url": "https://gh-proxy.org/https://raw.githubusercontent.com/zhoujck/config/main/box",
+      "name": "🚀周J线路 ┃ 备用维护|84KB/s·稳83%"
     },
     {
       "url": "https://9763.kstore.vip/aowu.json",
-      "name": "🐺嗷呜线路 ┃ 原画秒播|35KB/s·稳57%"
+      "name": "🐺嗷呜线路 ┃ 原画秒播|34KB/s·稳86%"
     },
     {
       "url": "http://szyyds.cn/tv/x.json",
-      "name": "🐴小马线路 ┃ 综合备用|11KB/s·稳95%"
+      "name": "🐴小马线路 ┃ 综合备用|7KB/s·稳92%"
     }
   ]
 }
