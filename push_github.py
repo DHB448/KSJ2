@@ -27,8 +27,8 @@ FILES = ["probe.py", "channels.json", "channels_pool.json", "sources.json", "poo
          "blocked.json", "pinned.json"]
 # 只做"首次创建"，之后以网页上的内容为准，避免覆盖你自己加的条目
 CREATE_ONLY = {"blocked.json"}
-# 已经废弃、需要从仓库里删掉的文件
-DELETE = ["top15.json", "manual_multi.json", "manual_single.json", "pinned.json"]
+# 已经废弃、需要从仓库里删掉的文件（注意：pinned.json 现在是「永不删除名单」，不能删）
+DELETE = ["top15.json", "manual_multi.json", "manual_single.json"]
 COMMIT_MSG = "chore: 定时测速更新 channels.json"
 CTX = ssl.create_default_context()
 CTX.check_hostname = False
