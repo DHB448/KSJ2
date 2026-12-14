@@ -1,0 +1,8 @@
+{
+  "pins": [
+    { "match": "xn--sss604efuw", "note": "饭太硬（.cc / .net 两个镜像都命中）" },
+    { "match": "d.kstore.dev/download/6296", "note": "肥猫 主力" },
+    { "match": "w.junce.dpdns.org", "note": "肥猫 备用镜像" },
+    { "match": "xn--4kq62z5rby2qupq9ub.top", "note": "王二小" }
+  ]
+}

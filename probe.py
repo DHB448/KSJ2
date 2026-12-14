@@ -37,6 +37,7 @@ SOURCES_URL = RAW_BASE + "sources.json"   # 主力清单：你手动挑的
 POOL_URL = RAW_BASE + "pool.json"         # 备选池：批量粘贴累积的
 BLOCKED_URL = RAW_BASE + "blocked.json"   # 黑名单
 FAILS_URL = RAW_BASE + "fails.json"       # 失败计数（连续 4 次才删）
+PIN_URL = RAW_BASE + "pinned.json"        # 永不删除名单（失败多少次都留着）
 
 PROXY_CANDIDATES = [
     "https://gh-proxy.org/",
@@ -299,6 +300,45 @@ def load_list(remote_url, local_name, proxy):
         elif isinstance(it, str) and it.startswith("http"):
             out.append({"url": it.strip(), "name": ""})
     return out, fetched
+
+
+def load_pins(proxy):
+    """读永不删除名单：pinned.json 里的 match 是地址片段，命中就永不删"""
+    pins = []
+    raw = None
+    try:
+        body, _, _ = http_get(delivery_url(PIN_URL, proxy), timeout=20)
+        raw = load_json(body)
+    except Exception:
+        raw = None
+    if raw is None:
+        here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pinned.json")
+        if os.path.isfile(here):
+            try:
+                with open(here, "r", encoding="utf-8-sig") as f:
+                    raw = load_json(f.read().encode("utf-8"))
+            except Exception:
+                raw = None
+    if isinstance(raw, dict):
+        for it in (raw.get("pins") or []):
+            if isinstance(it, dict):
+                m = (it.get("match") or it.get("url") or "").strip()
+                if m:
+                    pins.append(m.lower())
+            elif isinstance(it, str) and it.strip():
+                pins.append(it.strip().lower())
+    return pins
+
+
+def is_pinned(url, pins):
+    if not pins:
+        return False
+    u = strip_proxy(url).lower()
+    raw = (url or "").lower()
+    for p in pins:
+        if p in u or p in raw:
+            return True
+    return False
 
 
 def write_sources(items, path="sources.json"):
@@ -598,6 +638,7 @@ def main():
         s["group"] = "pool"
     all_src = sources + pool
     blocked, _ = load_list(BLOCKED_URL, "blocked.json", proxy)
+    pins = load_pins(proxy)
     fail_raw, fail_ok = [], False
     try:
         body, _, _ = http_get(delivery_url(FAILS_URL, proxy), timeout=20)
@@ -716,6 +757,7 @@ def main():
             fixmap[orig] = info["src"]["url"]
 
     removed = []
+    pinned_fail = []
     new_sources, new_pool = [], []
     for lst, out_list in ((sources, new_sources), (pool, new_pool)):
         for s in lst:
@@ -728,11 +770,18 @@ def main():
                     fails.pop(item["url"], None)
                 continue
             n = int(fails.get(u, 0)) + 1
-            fails[u] = n
             if n >= DELETE_AFTER and not no_delete:
+                if is_pinned(u, pins):
+                    # 永不删除名单里的地址：失败也留着，计数封顶不无限涨
+                    fails[u] = DELETE_AFTER
+                    pinned_fail.append((s, n))
+                    out_list.append({"url": fixmap.get(u, u), "name": s.get("name", "")})
+                    continue
+                fails[u] = n
                 removed.append((s, n))
-            else:
-                out_list.append({"url": u, "name": s.get("name", "")})
+                continue
+            fails[u] = n
+            out_list.append({"url": u, "name": s.get("name", "")})
     if no_delete:
         fails = {}          # 云端跑不动清单，失败次数也不落盘
 
@@ -793,7 +842,7 @@ def main():
         f"- 合并去重后共测 {len(cands)} 条点播源，可用 {len(alive)} 条",
         f"- 每源测 {args.rounds} 轮；排序 = 中位速度 × 稳定性 × 成功率 × 播放系数",
         f"- 播放抽测：每个源挑最多 {PLAY_SITES} 个 http 接口，搜「{PLAY_WORD}」→ 取播放地址 → 试拉首字节",
-        f"- 黑名单: {len(blocked)} 条",
+        f"- 黑名单: {len(blocked)} 条；永不删除: {len(pins)} 条",
         "- 失败判定：换 gh-proxy.org / gh-proxy.com / ghfast.top 等前缀各试一次，全都不通才计 1 次失败",
     ]
 
@@ -831,6 +880,11 @@ def main():
         for s, n in removed:
             grp = "主力" if s.get("group") == "main" else "备选"
             L.append(f"- [{grp}] {s['name'] or s['url']} —— 连续失败 {n} 次：{s['url']}")
+    if pinned_fail:
+        L += ["", "## 永不删除（已在 pinned.json，失败也不删）", ""]
+        for s, n in pinned_fail:
+            grp = "主力" if s.get("group") == "main" else "备选"
+            L.append(f"- [{grp}] {s['name'] or s['url']} —— 已连续失败 {n} 次，按名单保留：{s['url']}")
     if rescued:
         L += ["", "## 换加速前缀后救回（本轮未参与排名，未计入失败）", ""]
         for u, good in rescued.items():

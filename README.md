@@ -69,6 +69,26 @@ https://gh-proxy.org/https://raw.githubusercontent.com/DHB448/KSJ2/main/channels
 
 > 注意：多仓**展开出来的子仓**失败不会被删（它们不在你的清单里），只会体现在报告的明细中。
 
+## 永不删除名单（pinned.json）
+
+有些源你就是想留着慢慢试，哪怕长期打不开。把它们写进 `pinned.json`，就永远不删：
+
+```
+https://github.com/DHB448/KSJ2/edit/main/pinned.json
+```
+
+```json
+{
+  "pins": [
+    { "match": "xn--sss604efuw", "note": "饭太硬（.cc / .net 都命中）" },
+    { "match": "d.kstore.dev/download/6296", "note": "肥猫 主力" }
+  ]
+}
+```
+
+`match` 是地址里的任意片段，子串命中即生效，一条能覆盖同一家的多个镜像。
+命中的地址失败多少次都留在清单里，报告里会单列一段「永不删除」说明失败次数。
+
 ## 文件说明
 
 | 文件 | 作用 |
@@ -80,6 +100,7 @@ https://gh-proxy.org/https://raw.githubusercontent.com/DHB448/KSJ2/main/channels
 | `report.md` | 本次报告：两档排名表（含可播/起播/资源加载）+ 清单探测结果 + 自动删除记录 |
 | `fails.json` | 各地址的连续失败次数 |
 | `blocked.json` | 黑名单：永久剔除（按地址 / 真实地址 / 名字命中） |
+| `pinned.json` | 永不删除名单：命中片段就永不自动删除 |
 | `probe.py` | 测速主程序 |
 | `push_github.py` | 用 GitHub API 提交，无需安装 git |
 | `update_daily.ps1` | 定时任务入口 |
