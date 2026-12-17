@@ -1,0 +1,53 @@
+name: 单仓生成器
+
+on:
+  push:
+    paths:
+      - "make/request.json"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: make-single
+  cancel-in-progress: false
+
+jobs:
+  make:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 生成单仓文件
+        run: python make_single.py
+
+      - name: 提交生成结果
+        run: |
+          git config user.name "ksj2-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add single make/result.json
+          if git diff --cached --quiet; then
+            echo "没有变化"
+          else
+            git commit -m "chore: 生成单仓 $(date +%Y-%m-%d\ %H:%M)"
+            git push
+          fi
+
+      - name: 输出地址
+        run: |
+          python - <<'PY'
+          import json
+          r = json.load(open("make/result.json", encoding="utf-8"))
+          if r.get("ok"):
+              print("单仓名:", r["name"])
+              print("影视仓填:", r["proxy"])
+              print(f"站点 {r['sites']} / 直播 {r['lives']} / 含爬虫 {r['has_spider']}")
+          else:
+              print("生成失败:", r.get("error"))
+          PY
