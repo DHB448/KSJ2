@@ -1,0 +1,14 @@
+{
+  "sites": [
+    {
+      "key": "demo",
+      "name": "示例站点",
+      "type": 1,
+      "api": "https://example.com/api.php/provide/vod/",
+      "searchable": 1,
+      "quickSearch": 1,
+      "filterable": 1
+    }
+  ],
+  "name": "在这里填单仓显示名"
+}

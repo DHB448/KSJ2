@@ -1,0 +1,11 @@
+{
+  "ok": true,
+  "time": "2026-12-17 13:21:43",
+  "name": "在这里填单仓显示名",
+  "file": "single/myrepo.json",
+  "raw": "https://raw.githubusercontent.com/DHB448/KSJ2/main/single/myrepo.json",
+  "proxy": "https://gh-proxy.org/https://raw.githubusercontent.com/DHB448/KSJ2/main/single/myrepo.json",
+  "sites": 1,
+  "lives": 0,
+  "has_spider": false
+}
