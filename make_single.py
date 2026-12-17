@@ -112,6 +112,37 @@ def main():
                 if rel_refs:
                     res["warn"] = f"还有 {len(rel_refs)} 处相对路径没改（没设 assets）"
 
+                # 累积清单：同名 file 覆盖自己的条目，其它条目全部保留
+                idx_path = os.path.join(OUT_DIR, "index.json")
+                items = []
+                if os.path.exists(idx_path):
+                    try:
+                        old = json.load(open(idx_path, encoding="utf-8"))
+                        items = old.get("items", old if isinstance(old, list) else [])
+                    except Exception:
+                        items = []
+                items = [i for i in items if i.get("file") != rel]
+                items.insert(0, {
+                    "name": name,
+                    "file": rel,
+                    "url": res["proxy"],
+                    "sites": res["sites"],
+                    "lives": res["lives"],
+                    "time": res["time"],
+                })
+                json.dump({"count": len(items), "items": items},
+                          open(idx_path, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+
+                # 多仓总入口：把历次生成过的单仓全部累加成一条多仓地址
+                agg = {
+                    "name": "KSJ2 单仓合集",
+                    "urls": [{"name": i["name"], "url": i["url"]} for i in items],
+                }
+                json.dump(agg, open(os.path.join(OUT_DIR, "all.json"), "w", encoding="utf-8"),
+                          ensure_ascii=False, indent=2)
+                res["total"] = len(items)
+                res["all"] = "https://gh-proxy.org/https://raw.githubusercontent.com/DHB448/KSJ2/main/single/all.json"
+
     json.dump(res, open(RESULT, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
     print(json.dumps(res, ensure_ascii=False, indent=2))
     return 0  # 失败也返回 0，错误写在 make/result.json 里，避免工作流标红

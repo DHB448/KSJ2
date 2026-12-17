@@ -34,11 +34,19 @@
 
 - `make/result.json`：成功后有 `proxy` 字段，就是影视仓该填的地址；失败有 `error` 说明原因。
 - `single/<file>.json`：生成出来的单仓文件。
+- `single/index.json`：累积清单，每生成一个就多一条，旧的不会被冲掉（同名 `file` 只更新自己那条）。
+- `single/all.json`：把清单里所有单仓汇总成的**多仓地址**，影视仓加成多仓就能一次看到全部。
 
-影视仓里填：
+单仓地址：
 
 ```
 https://gh-proxy.org/https://raw.githubusercontent.com/DHB448/KSJ2/main/single/<file>.json
+```
+
+全部单仓的合集（多仓）：
+
+```
+https://gh-proxy.org/https://raw.githubusercontent.com/DHB448/KSJ2/main/single/all.json
 ```
 
 ## 注意
