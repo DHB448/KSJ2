@@ -1,11 +1,5 @@
 {
-  "ok": true,
-  "time": "2026-12-17 13:24:38",
-  "name": "我的单仓",
-  "file": "single/myrepo.json",
-  "raw": "https://raw.githubusercontent.com/DHB448/KSJ2/main/single/myrepo.json",
-  "proxy": "https://gh-proxy.org/https://raw.githubusercontent.com/DHB448/KSJ2/main/single/myrepo.json",
-  "sites": 1,
-  "lives": 0,
-  "has_spider": false
+  "ok": false,
+  "time": "2026-12-17 13:33:40",
+  "error": "缺少 name（单仓名）"
 }
