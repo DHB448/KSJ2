@@ -1,5 +1,12 @@
 {
-  "ok": false,
-  "time": "2026-12-17 13:33:40",
-  "error": "缺少 name（单仓名）"
+  "ok": true,
+  "time": "2026-12-17 13:51:24",
+  "name": "剧荒克星",
+  "file": "single/juhuang.json",
+  "raw": "https://raw.githubusercontent.com/DHB448/KSJ2/main/single/juhuang.json",
+  "proxy": "https://gh-proxy.org/https://raw.githubusercontent.com/DHB448/KSJ2/main/single/juhuang.json",
+  "sites": 52,
+  "lives": 7,
+  "has_spider": true,
+  "fixed_relative": 7
 }
