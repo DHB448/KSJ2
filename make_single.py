@@ -63,6 +63,27 @@ def main():
             elif not isinstance(data.get("sites"), list) or not data["sites"]:
                 res["error"] = "配置里没有 sites 数组，或它是空的"
             else:
+                # 相对路径（./xxx）自动改成仓库里的绝对地址，配置放哪都能取到
+                assets = (req.get("assets") or "").strip().strip("/")
+                n_fix = 0
+                if assets:
+                    base = "https://gh-proxy.org/https://raw.githubusercontent.com/DHB448/KSJ2/main/" + assets
+
+                    def fix(x):
+                        nonlocal n_fix
+                        if isinstance(x, str):
+                            if x.startswith("./"):
+                                n_fix += 1
+                                return base + x[1:]
+                            return x
+                        if isinstance(x, list):
+                            return [fix(i) for i in x]
+                        if isinstance(x, dict):
+                            return {k: fix(v) for k, v in x.items()}
+                        return x
+
+                    data = fix(data)
+
                 data["name"] = name
                 slug = slug_of(name, file_hint)
                 os.makedirs(OUT_DIR, exist_ok=True)
@@ -86,8 +107,10 @@ def main():
                         v = s.get(k)
                         if isinstance(v, str) and v.startswith("./"):
                             rel_refs.append(v)
+                if n_fix:
+                    res["fixed_relative"] = n_fix
                 if rel_refs:
-                    res["warn"] = f"有 {len(rel_refs)} 处相对路径（./），如 ./jar/x.jar 需要一起放好才能用"
+                    res["warn"] = f"还有 {len(rel_refs)} 处相对路径没改（没设 assets）"
 
     json.dump(res, open(RESULT, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
     print(json.dumps(res, ensure_ascii=False, indent=2))
