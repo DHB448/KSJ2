@@ -3,7 +3,7 @@
   "file": "1218",
   "assets": "assets/fan",
   "code": {
-  "spider": "./jar/spider.jar;md5;bdad398303a38c5ae0715baf490fa484",
+  "spider": "https://gh-proxy.org/https://raw.githubusercontent.com/DHB448/KSJ2/main/assets/guard/spider.jar;md5;260ed9feb9da3e76147be7ee9e017005",
   "wallpaper": "https://wallpaper-1tg.pages.dev/",
   "logo": "https://s1.imagehub.cc/images/2025/01/15/e8b21391c58ed454c13ade26c003e857.gif",
   "sites": [
