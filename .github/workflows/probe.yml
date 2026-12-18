@@ -57,6 +57,14 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python push_github.py
 
+      - name: 刷新 jsDelivr 缓存
+        if: steps.gate.outputs.run == 'yes'
+        continue-on-error: true
+        run: |
+          echo "清理 channels.json 的 jsDelivr 边缘缓存..."
+          curl -sS --max-time 25 --retry 2 \
+            "https://purge.jsdelivr.net/gh/DHB448/KSJ2@main/channels.json" | head -c 400 || true
+
       - name: 显示结果
         if: steps.gate.outputs.run == 'yes'
         run: |
