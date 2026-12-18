@@ -1,6 +1,14 @@
 {
-  "count": 1,
+  "count": 2,
   "items": [
+    {
+      "name": "1218",
+      "file": "single/1218.json",
+      "url": "https://gh-proxy.org/https://raw.githubusercontent.com/DHB448/KSJ2/main/single/1218.json",
+      "sites": 49,
+      "lives": 5,
+      "time": "2026-12-18 03:35:29"
+    },
     {
       "name": "剧荒克星",
       "file": "single/juhuang.json",

@@ -1,14 +1,14 @@
 {
   "ok": true,
-  "time": "2026-12-17 14:00:22",
-  "name": "剧荒克星",
-  "file": "single/juhuang.json",
-  "raw": "https://raw.githubusercontent.com/DHB448/KSJ2/main/single/juhuang.json",
-  "proxy": "https://gh-proxy.org/https://raw.githubusercontent.com/DHB448/KSJ2/main/single/juhuang.json",
-  "sites": 52,
-  "lives": 7,
+  "time": "2026-12-18 03:35:29",
+  "name": "1218",
+  "file": "single/1218.json",
+  "raw": "https://raw.githubusercontent.com/DHB448/KSJ2/main/single/1218.json",
+  "proxy": "https://gh-proxy.org/https://raw.githubusercontent.com/DHB448/KSJ2/main/single/1218.json",
+  "sites": 49,
+  "lives": 5,
   "has_spider": true,
   "fixed_relative": 7,
-  "total": 1,
+  "total": 2,
   "all": "https://gh-proxy.org/https://raw.githubusercontent.com/DHB448/KSJ2/main/single/all.json"
 }
