@@ -91,3 +91,27 @@ jobs:
             --workers 6 --probe-workers 4 \
             --timeout 20 --strikes 3 --probe-strikes 3 \
             --push
+
+      # 把更新后的整份仓库镜像推送到 Gitee，作为国内直链兜底。
+      # 需要在 GitHub 仓库 Secrets 配置：
+      #   GITEE_TOKEN = Gitee 私人令牌（需 repo 权限）
+      #   GITEE_REPO  = Gitee 镜像仓库，格式「用户名/仓库名」，如 yourname/KSJ2
+      # 未配置时自动跳过，不影响主链路。Gitee 镜像为单向同步，始终以本仓库为准。
+      - name: 同步到 Gitee 镜像
+        if: github.event_name != 'schedule' || steps.gate.outputs.skip != 'true'
+        env:
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+          GITEE_REPO: ${{ secrets.GITEE_REPO }}
+        run: |
+          if [ -z "$GITEE_TOKEN" ] || [ -z "$GITEE_REPO" ]; then
+            echo "未配置 GITEE_TOKEN / GITEE_REPO，跳过 Gitee 镜像同步"
+            exit 0
+          fi
+          GITEE_USER="${GITEE_REPO%%/*}"
+          AUTH_URL="https://${GITEE_USER}:${GITEE_TOKEN}@gitee.com/${GITEE_REPO}.git"
+          echo "::add-mask::${GITEE_TOKEN}"
+          echo "::add-mask::${AUTH_URL}"
+          # 同时推 master 与 main，确保无论 Gitee 仓库默认分支是哪个，raw 直链都是最新内容
+          git push --force "$AUTH_URL" HEAD:master
+          git push --force "$AUTH_URL" HEAD:main || true
+          echo "已同步到 Gitee 镜像: https://gitee.com/${GITEE_REPO}/raw/master/yingshicang.json"
