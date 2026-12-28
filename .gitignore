@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+check_run.log
+.check-logs/
+jars/
+*_run.log
+# 测速快照：gen_doc.py 的中间产物，只在本机生成，不入库
+speed_results.json
+# Docker 部署的令牌文件（只留 .env.example 入库）
+deploy/docker/.env

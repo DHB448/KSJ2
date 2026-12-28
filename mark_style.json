@@ -1,0 +1,4 @@
+{
+  "style": "cjk",
+  "note": "apply_status.py 的标记样式；改这里等价于 --style"
+}

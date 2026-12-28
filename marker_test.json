@@ -1,0 +1,72 @@
+{
+  "urls": [
+    {
+      "name": "待测· 01-中文前缀 待测·",
+      "url": "https://example.com/marker-test/1"
+    },
+    {
+      "name": "[待测] 02-方括号中文 [待测]",
+      "url": "https://example.com/marker-test/2"
+    },
+    {
+      "name": "△ 03-空三角 U+25B3 GB2312",
+      "url": "https://example.com/marker-test/3"
+    },
+    {
+      "name": "▲ 04-实三角 U+25B2 GB2312",
+      "url": "https://example.com/marker-test/4"
+    },
+    {
+      "name": "○ 05-空圆 U+25CB GB2312",
+      "url": "https://example.com/marker-test/5"
+    },
+    {
+      "name": "● 06-实圆 U+25CF GB2312",
+      "url": "https://example.com/marker-test/6"
+    },
+    {
+      "name": "※ 07-米字号 U+203B GB2312",
+      "url": "https://example.com/marker-test/7"
+    },
+    {
+      "name": "★ 08-实心星 U+2605 GB2312",
+      "url": "https://example.com/marker-test/8"
+    },
+    {
+      "name": "⚠ 09-警告 U+26A0 Unicode4.0",
+      "url": "https://example.com/marker-test/9"
+    },
+    {
+      "name": "❌ 10-叉 U+274C Unicode6.0",
+      "url": "https://example.com/marker-test/10"
+    },
+    {
+      "name": "⛔ 11-禁行 U+26D4 Unicode5.2",
+      "url": "https://example.com/marker-test/11"
+    },
+    {
+      "name": "🚫 12-禁止 U+1F6AB Unicode6.0",
+      "url": "https://example.com/marker-test/12"
+    },
+    {
+      "name": "❗ 13-感叹 U+2757 Unicode5.2",
+      "url": "https://example.com/marker-test/13"
+    },
+    {
+      "name": "🈲 14-禁字牌 U+1F232 CJK兼容",
+      "url": "https://example.com/marker-test/14"
+    },
+    {
+      "name": "🉑 15-可字牌 U+1F239 CJK兼容",
+      "url": "https://example.com/marker-test/15"
+    },
+    {
+      "name": "🟡 16-黄灯 U+1F7E1 Unicode12 新版才有",
+      "url": "https://example.com/marker-test/16"
+    },
+    {
+      "name": "🔴 17-红灯 U+1F534 Unicode6.0",
+      "url": "https://example.com/marker-test/17"
+    }
+  ]
+}

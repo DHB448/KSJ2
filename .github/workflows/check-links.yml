@@ -1,0 +1,93 @@
+name: 影视仓接口定期检查
+
+on:
+  # GitHub Actions 的 cron 固定为 UTC，北京时间 10:00 = UTC 02:00。
+  # 每天唤醒一次，由下面的「间隔闸门」保证实际约每 48 小时才检查一轮，
+  # 避免 cron 的 */2 在月末/月初连跑，也避开 EPG 任务的带宽高峰。
+  schedule:
+    - cron: '0 2 * * *'
+  # 文件配置方式：修改 inputs/ 下任一输入文件或 ingest_inputs.py 后自动跑一轮
+  push:
+    paths:
+      - 'inputs/**'
+      - 'ingest_inputs.py'
+  # 网页填方式：在 Actions 页面手动触发，可临时填两个输入口
+  workflow_dispatch:
+    inputs:
+      multi_warehouse_url:
+        description: '输入口 A：多仓订阅地址（多个用换行或逗号分隔；留空则只用 inputs/multi_warehouse.txt）'
+        required: false
+        type: string
+      vod_json:
+        description: '输入口 B：点播源 JSON 配置内容（含 sites 字段；留空则只用 inputs/vod/*.json）'
+        required: false
+        type: string
+      full_sort:
+        description: '合并后是否额外跑一遍 speed_sort.py 全量重排（会剔除慢源）'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: check-links
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: 检出仓库
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: 准备 Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: 间隔闸门（距上次自动检查满 44 小时才执行）
+        id: gate
+        if: github.event_name == 'schedule'
+        run: |
+          last=$(git log -1 --format=%ct --grep='^auto: 定期检查接口有效性' | head -n 1)
+          last=${last:-0}
+          now=$(date +%s)
+          gap=$(( (now - last) / 3600 ))
+          echo "距上一次自动检查约 ${gap} 小时"
+          if [ "$gap" -lt 44 ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "未满 44 小时，本轮跳过"
+          fi
+
+      - name: 合并两个输入口并测试排序
+        if: github.event_name != 'schedule' || steps.gate.outputs.skip != 'true'
+        env:
+          MULTI_WAREHOUSE_URL: ${{ inputs.multi_warehouse_url }}
+          VOD_JSON: ${{ inputs.vod_json }}
+          PYTHONUTF8: '1'
+          PYTHONIOENCODING: 'utf-8'
+          LANG: 'C.UTF-8'
+        run: |
+          if [ "${{ inputs.full_sort }}" = "true" ]; then
+            python3 ingest_inputs.py --full-sort
+          else
+            python3 ingest_inputs.py
+          fi
+
+      - name: 运行接口检查并回推
+        if: github.event_name != 'schedule' || steps.gate.outputs.skip != 'true'
+        env:
+          PYTHONUTF8: '1'
+          PYTHONIOENCODING: 'utf-8'
+          LANG: 'C.UTF-8'
+        run: |
+          python3 check_links.py \
+            --workers 6 --probe-workers 4 \
+            --timeout 20 --strikes 3 --probe-strikes 3 \
+            --push
