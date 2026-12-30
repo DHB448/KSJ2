@@ -19,7 +19,7 @@ on:
         required: false
         type: string
       vod_json:
-        description: '输入口 B：点播源 JSON 配置内容（含 sites 字段；留空则只用 inputs/vod/*.json）'
+        description: '输入口 B：点播源 JSON 配置内容（含 sites 字段；留空则只用 inputs/vod/*.json 或 *.txt）'
         required: false
         type: string
       full_sort:
