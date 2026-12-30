@@ -571,7 +571,7 @@
 "type":0,
 "url":"https://raw.giteeusercontent.com/jcz877345929/zb/raw/master/playlist_2026-11-28.m3u",
 "ua":"okhttp/5.3.0",
-"epg":"https://raw.githubusercontent.com/kuke31/xmlgz/main/all.xml.gz",#http://m3u.ibert.me/epg/112114_xyz.xml",
+"epg":"https://raw.githubusercontent.com/kuke31/xmlgz/main/all.xml.gz",//http://m3u.ibert.me/epg/112114_xyz.xml",
 "logo": "https://raw.giteeusercontent.com/jcz877345929/zb/raw/master/logo/"
     }
 ]

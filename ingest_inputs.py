@@ -9,7 +9,7 @@ ingest_inputs.py —— 两个输入口 → 校验测速 → 按速度加入主�
   - 订阅地址返回的多条配置地址会被自动拆开，逐条校验并测速
 
 输入口 B（点播源 JSON 配置内容）：
-  - 目录 inputs/vod/*.json：每个文件是一段点播源配置（含 sites 字段）
+  - 目录 inputs/vod/*.json / *.txt：每个文件是一段点播源配置（含 sites 字段）
   - 环境变量 VOD_JSON（GitHub Actions 网页输入）：直接粘贴 JSON 配置内容，
     本脚本会保存为 inputs/vod/custom_<时间戳>.json，再生成其 GitHub raw 地址
   - 需要 GitHub 环境（GITHUB_REPOSITORY / GITHUB_REF_NAME）或已配置 GitHub remote
@@ -55,6 +55,7 @@ def _load(name):
 
 CL = _load("check_links")
 SS = _load("speed_sort")
+PS = _load("probe_sites")
 
 
 def _decode_wrapped(bs):
@@ -224,18 +225,18 @@ def collect_candidates(timeout=20):
             cands.append((cu, name, "多仓"))
 
     # ---- 输入口 B：点播源 JSON 配置内容 ----
-    # 网页输入已在 main() 中保存并先行推送，这里只扫描目录里的 .json
+    # 网页输入已在 main() 中保存并先行推送，这里扫描目录里的 .json / .txt
     raw_base = _github_raw_base()
     if raw_base and os.path.isdir(VOD_DIR):
         for fn in sorted(os.listdir(VOD_DIR)):
-            if not fn.lower().endswith(".json"):
+            if not fn.lower().endswith((".json", ".txt")):
                 continue
             p = os.path.join(VOD_DIR, fn)
             try:
                 with open(p, encoding="utf-8-sig") as f:
-                    j = json.load(f)
+                    j = PS.loose_json(f.read())
                 if not (isinstance(j, dict) and "sites" in j):
-                    print("[VOD] {} 不含 sites，跳过".format(fn))
+                    print("[VOD] {} 不含 sites 或解析失败，跳过".format(fn))
                     continue
             except Exception as e:
                 print("[VOD] {} 解析失败：{}".format(fn, e))
@@ -244,7 +245,7 @@ def collect_candidates(timeout=20):
             url = raw_base + urllib.parse.quote(rel)
             stem = os.path.splitext(fn)[0]
             cands.append((url, "点播源·" + stem, "点播源JSON"))
-    elif os.path.isdir(VOD_DIR) and any(f.lower().endswith(".json") for f in os.listdir(VOD_DIR)):
+    elif os.path.isdir(VOD_DIR) and any(f.lower().endswith((".json", ".txt")) for f in os.listdir(VOD_DIR)):
         print("[VOD] 未检测到 GitHub 仓库信息（GITHUB_REPOSITORY / GITHUB_REF_NAME），"
               "无法构造 raw 地址，跳过点播源代码输入口")
 

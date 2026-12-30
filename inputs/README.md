@@ -30,7 +30,7 @@
 
 填一段完整的点播源 JSON 配置（需含 `sites` 字段）。程序会把它保存为仓库文件，再取其 GitHub raw 地址加入清单测速排序。
 
-**文件方式**：把配置保存为 `inputs/vod/` 目录下的任意 `.json` 文件，例如 `my_vod.json`：
+**文件方式**：把配置保存为 `inputs/vod/` 目录下的 `.json` 或 `.txt` 文件，例如 `my_vod.json` / `my_vod.txt`：
 
 ```json
 {
