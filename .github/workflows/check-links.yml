@@ -6,11 +6,10 @@ on:
   # 避免 cron 的 */2 在月末/月初连跑，也避开 EPG 任务的带宽高峰。
   schedule:
     - cron: '0 2 * * *'
-  # 文件配置方式：修改 inputs/ 下任一输入文件或 ingest_inputs.py 后自动跑一轮
+  # 每次推送到 main 都自动跑一轮（GITHUB_TOKEN 回推的提交不会再次触发，不会死循环）
   push:
-    paths:
-      - 'inputs/**'
-      - 'ingest_inputs.py'
+    branches:
+      - main
   # 网页填方式：在 Actions 页面手动触发，可临时填两个输入口
   workflow_dispatch:
     inputs:
