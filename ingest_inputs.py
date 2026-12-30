@@ -308,7 +308,7 @@ def main():
     if not good:
         return 0
 
-    good.sort(key=lambda r: (r["sec"], r["max"] or 0))
+    good.sort(key=lambda r: (r["sec"], max(r["samples"]) if r["samples"] else 0))
     print("[测速] 新增源按耗时升序：")
     for r in good:
         print("  {:>6.2f}s  [{}]  {}".format(r["sec"], r["source"], r["name"]))
