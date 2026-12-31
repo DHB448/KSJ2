@@ -3,11 +3,12 @@ name: 自动校验并修复点播源 JSON
 on:
   push:
     paths:
-      - "inputs/vod/README.txt"
+      - "inputs/vod/**"
       - "scripts/fix_json.py"
+      - ".github/workflows/auto-fix-json.yml"
   pull_request:
     paths:
-      - "inputs/vod/README.txt"
+      - "inputs/vod/**"
   workflow_dispatch:
 
 permissions:
@@ -27,13 +28,22 @@ jobs:
 
       - name: 校验并自动修复
         id: fix
-        run: python3 scripts/fix_json.py inputs/vod/README.txt
+        run: |
+          # 动态扫描 inputs/vod/ 下所有配置文件，不写死文件名/后缀
+          mapfile -t files < <(find inputs/vod -maxdepth 1 -type f | sort)
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "inputs/vod 下没有待校验文件"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "待校验文件: ${files[*]}"
+          python3 scripts/fix_json.py "${files[@]}"
 
       - name: 提交修复结果
         if: steps.fix.outputs.changed == 'true' && github.event_name == 'push'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add inputs/vod/README.txt
+          git add inputs/vod/
           git commit -m "chore: 自动修复点播源 JSON 语法错误"
           git push
