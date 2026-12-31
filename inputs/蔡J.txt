@@ -1,0 +1,1 @@
+https://gitee.com/ckw1983/fq-agent-api/raw/master/my_store.json
