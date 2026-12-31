@@ -65,7 +65,15 @@ Actions →「影视仓接口定期检查」→ Run workflow → 在 `vod_json` 
 | 手动 | Actions →「影视仓接口定期检查」→ Run workflow，可填 `multi_warehouse_url`、`vod_json`，另有 `full_sort` 开关（勾选后额外执行 `speed_sort.py` 全量重排，会剔除慢源，默认关闭） |
 | 定时 | 每天 UTC 02:00（北京时间 10:00）唤醒，由间隔闸门保证约每 2 天实际检查一轮 |
 
-另有「自动校验并修复点播源 JSON」工作流，会自动扫描 `inputs/vod/` 下所有文件，修复注释、裸换行、尾逗号等常见 JSON 语法错误后原地提交。
+另有「自动校验并修复点播源 JSON」工作流，会自动扫描 `inputs/vod/` 下所有文件，修复注释、裸换行、尾逗号等常见 JSON 语法错误后原地提交（不扫描 `inputs/cai/`，也不会把 `.jar`/`.zip` 当 JSON 处理）。
+
+---
+
+## 自托管目录 `inputs/cai/`（蔡家多仓镜像）
+
+`inputs/蔡J.txt` 展开出的 16 份蔡家单仓配置，以及它们引用的 8 个 spider 依赖（7 个 `.jar` + 1 个 `.zip`），已一并镜像到 `inputs/cai/`，清单中的这 16 条也改为本仓库的 GitHub raw 地址。各配置里的 `spider` 已改成相对路径 `./<文件名>;md5;<原md5>`，指向同目录的依赖文件，因此不再依赖蔡家源站的 jar 下载地址。
+
+`ingest_inputs.py` 展开 `inputs/蔡J.txt` 时会自动把**已在 `inputs/cai/` 镜像的源站地址**映射回本仓库 raw 地址（按 URL 去重，不会重复添加）；如果蔡家上游以后新增尚未镜像的线路，仍会按源站地址正常展开加入。若要一并自托管新线路，把对应配置和 spider 放进 `inputs/cai/`、把配置里的 spider 改成 `./<文件名>` 并更新两份清单即可。
 
 本地调试（不写文件）：
 

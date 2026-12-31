@@ -44,6 +44,8 @@ MAIN = os.path.join(BASE, "影视仓接口汇总_有效.json")
 ALIAS = os.path.join(BASE, "yingshicang.json")
 INPUTS_DIR = os.path.join(BASE, "inputs")
 VOD_DIR = os.path.join(BASE, "inputs", "vod")
+CAI_DIR = os.path.join(BASE, "inputs", "cai")
+CAI_UPSTREAM = "https://gitee.com/ckw1983/fq-agent-api/raw/master/"
 
 
 def _load(name):
@@ -215,6 +217,24 @@ def _github_raw_base():
     return None
 
 
+def _local_cai_map(url):
+    """把已自托管到 inputs/cai/ 的蔡家源站配置映射为仓库 raw 地址。
+
+    蔡家的单仓 JSON 与 spider jar 已一并放进 inputs/cai/，配置里的 spider
+    改成相对路径 ./<hash>.jar，因此必须从本仓库 raw 加载才能找到同目录 jar。
+    未在 inputs/cai/ 中镜像的新线路仍沿用源站地址。
+    """
+    if not url.startswith(CAI_UPSTREAM):
+        return url
+    fn = url.rsplit("/", 1)[-1]
+    if not os.path.isfile(os.path.join(CAI_DIR, fn)):
+        return url
+    raw_base = _github_raw_base()
+    if not raw_base:
+        return url
+    return raw_base + "inputs/cai/" + urllib.parse.quote(fn)
+
+
 def save_vod_json_input(content):
     """把网页输入的 JSON 配置内容保存为 inputs/vod/custom_<ts>.json"""
     text = content.strip()
@@ -281,6 +301,7 @@ def collect_candidates(timeout=20):
         items = _expand_multi(u, timeout)
         print("[多仓] {} -> 展开 {} 条单仓配置".format(u, len(items)))
         for i, (cu, cn) in enumerate(items, 1):
+            cu = _local_cai_map(cu)
             name = cn or "多仓·{}#{}".format(urllib.parse.urlsplit(u).netloc, i)
             cands.append((cu, name, "多仓"))
 
