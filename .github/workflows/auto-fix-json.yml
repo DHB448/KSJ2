@@ -1,0 +1,39 @@
+name: 自动校验并修复点播源 JSON
+
+on:
+  push:
+    paths:
+      - "inputs/vod/README.txt"
+      - "scripts/fix_json.py"
+  pull_request:
+    paths:
+      - "inputs/vod/README.txt"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 拉取仓库
+        uses: actions/checkout@v4
+
+      - name: 准备 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: 校验并自动修复
+        id: fix
+        run: python3 scripts/fix_json.py inputs/vod/README.txt
+
+      - name: 提交修复结果
+        if: steps.fix.outputs.changed == 'true' && github.event_name == 'push'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add inputs/vod/README.txt
+          git commit -m "chore: 自动修复点播源 JSON 语法错误"
+          git push
