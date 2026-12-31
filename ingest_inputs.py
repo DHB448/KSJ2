@@ -153,6 +153,47 @@ def parse_multi_warehouse(url, timeout=20):
     return [], "无法拆出地址/" + why
 
 
+def _is_multi_config(data):
+    """判断下载内容是否仍是多仓列表（含 urls、不含 sites），需要继续往下拆"""
+    try:
+        text = _decode_wrapped(data).decode("utf-8", "ignore").strip()
+        j = json.loads(text)
+    except Exception:
+        return False
+    return isinstance(j, dict) and isinstance(j.get("urls"), list) and not j.get("sites")
+
+
+def _expand_multi(url, timeout=20, depth=0, seen=None):
+    """递归展开多级多仓，直到拿到含 sites 的单仓配置地址。
+
+    例：my_store.json(storeHouse) -> my_best.json(urls) -> lines/line_01.json(sites)
+    返回 [(最终配置地址, 名称), ...]
+    """
+    if seen is None:
+        seen = set()
+    if depth > 4 or url in seen:
+        return []
+    seen.add(url)
+    items, _ = parse_multi_warehouse(url, timeout)
+    out = []
+    for cu, cn in items:
+        code, data = CL.fetch(cu, timeout, retries=1)
+        if code.startswith("2") and _is_multi_config(data):
+            sub = _expand_multi(cu, timeout, depth + 1, seen)
+            for su, sn in sub:
+                out.append((su, sn or cn))
+        else:
+            out.append((cu, cn))
+    # 按地址去重，保留首次出现的名称
+    dedup = []
+    known = set()
+    for cu, cn in out:
+        if cu not in known:
+            known.add(cu)
+            dedup.append((cu, cn))
+    return dedup
+
+
 def _github_raw_base():
     """返回 raw.githubusercontent.com 前缀，或 None"""
     repo = os.environ.get("GITHUB_REPOSITORY", "")
@@ -237,8 +278,8 @@ def collect_candidates(timeout=20):
     multi_urls = list(dict.fromkeys(multi_urls))
 
     for u in multi_urls:
-        items, msg = parse_multi_warehouse(u, timeout)
-        print("[多仓] {} -> {}".format(u, msg))
+        items = _expand_multi(u, timeout)
+        print("[多仓] {} -> 展开 {} 条单仓配置".format(u, len(items)))
         for i, (cu, cn) in enumerate(items, 1):
             name = cn or "多仓·{}#{}".format(urllib.parse.urlsplit(u).netloc, i)
             cands.append((cu, name, "多仓"))
