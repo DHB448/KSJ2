@@ -1,5 +1,5 @@
 {
-  "spider": "./spider.jar",
+  "spider": "https://gitee.com/wintv/66/raw/6/spider.jar",
   "wallpaper": "https://qist.cc/api/api.php/",
   "logo":"https://gitee.com/wintv/66/raw/6/11/logo.png",
   "sites": [
