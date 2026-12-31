@@ -466,5 +466,11 @@
     "name": "🍝安忆",
     "url": "https://cnb.cool/ayrjk/tvbox/-/git/raw/main/api.json",
     "reason": "站点级：spider 下载失败 403"
+  },
+  {
+    "time": "2026-12-31 05:40:08",
+    "name": "🍺嗨哥魔改线路",
+    "url": "https://api.hgyx.vip/hgyx.json",
+    "reason": "死链/000"
   }
 ]
