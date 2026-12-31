@@ -70,3 +70,42 @@ Actions →「影视仓接口定期检查」→ Run workflow → 在 `vod_json` 
 ```bash
 python3 ingest_inputs.py --dry-run
 ```
+
+加源怎么避免再踩坑
+最稳的方式是别在网页上传/替换文件，直接用「影视仓接口定期检查」的 Run workflow → vod_json 粘贴 JSON：每次自动存成 custom_<时间戳>.json 新文件，绝不会动到已有文件。如果一定要在网页上传文件，点 Add file → Create new file（而不是替换旧文件），并给新文件取不同的名字、带 .json 后缀，例如 66.json、source2.json。
+
+
+
+可以删，而且必须删两处才算干净——只删一处的话它要么会被重新加回来，要么要等好几轮才消失。
+
+为什么不能只删一个文件
+
+
+inputs/vod/66.json 是源，每轮检查的输入口 B 都会扫描 inputs/vod/，删掉清单条目但留着这个文件，下一轮又会被测速加回来
+
+yingshicang.json / 影视仓接口汇总_有效.json 是清单，影视仓实际读的是它；只删源文件的话，清单里那条地址会 404，按 check_links.py 的 3 次确认规则，要连续 3 轮（约 4~6 天）才会真正剔除，期间还会顶着 待测· / 待删· 显示
+
+
+完整删除步骤
+
+1. 删源文件
+
+打开 https://github.com/DHB448/KSJ2/tree/main/inputs/vod → 点 66.json → 右上角 ... → Delete file → 提交。
+
+
+如果当初是用 vod_json 网页粘贴加的，还要把对应的 inputs/vod/custom_<时间戳>.json 也一并删掉。
+
+
+2. 从清单里移除条目（立即生效）​
+
+
+当前 yingshicang.json 里其实还没有 66（27 条）；影视仓接口汇总_有效.json 里有一条 待测·点播源·66 -> .../inputs/vod/66.json（28 条）
+
+打开 影视仓接口汇总_有效.json → 编辑，删掉那一整组 {"name": ..., "url": ...} → 提交
+
+建议顺手把两份清单对齐成一致（目前它们因并发运行差了一条）
+
+
+3. 自动收尾
+
+提交到 main 会自动触发一轮检查并把最新结果同步到 Gitee 镜像，影视仓里刷新配置即可看到 66 消失。pending_removal.json 里目前没有 66 的记录，不用额外清理。
