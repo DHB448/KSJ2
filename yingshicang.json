@@ -115,6 +115,66 @@
     {
       "name": "💜 蔡家保底仓🍭魔都迷你🍭",
       "url": "https://gitee.com/ckw1983/fq-agent-api/raw/master/config_cms.json"
+    },
+    {
+      "name": "蔡家 肥猫TV",
+      "url": "https://gitee.com/ckw1983/fq-agent-api/raw/master/lines/line_07.json"
+    },
+    {
+      "name": "蔡家 肥猫备用",
+      "url": "https://gitee.com/ckw1983/fq-agent-api/raw/master/lines/line_08.json"
+    },
+    {
+      "name": "蔡家 魔都+迷你直连",
+      "url": "https://gitee.com/ckw1983/fq-agent-api/raw/master/lines/line_03.json"
+    },
+    {
+      "name": "蔡家 肥猫线路",
+      "url": "https://gitee.com/ckw1983/fq-agent-api/raw/master/lines/line_06.json"
+    },
+    {
+      "name": "蔡家 分享者备用",
+      "url": "https://gitee.com/ckw1983/fq-agent-api/raw/master/lines/line_11.json"
+    },
+    {
+      "name": "蔡家 分享者线路",
+      "url": "https://gitee.com/ckw1983/fq-agent-api/raw/master/lines/line_05.json"
+    },
+    {
+      "name": "蔡家 王小二线路",
+      "url": "https://gitee.com/ckw1983/fq-agent-api/raw/master/lines/line_01.json"
+    },
+    {
+      "name": "蔡家 高天流云线路",
+      "url": "https://gitee.com/ckw1983/fq-agent-api/raw/master/lines/line_12.json"
+    },
+    {
+      "name": "蔡家 王二小备用",
+      "url": "https://gitee.com/ckw1983/fq-agent-api/raw/master/lines/line_02.json"
+    },
+    {
+      "name": "蔡家 高天流云备用",
+      "url": "https://gitee.com/ckw1983/fq-agent-api/raw/master/lines/line_13.json"
+    },
+    {
+      "name": "蔡家 香雅晴线路",
+      "url": "https://gitee.com/ckw1983/fq-agent-api/raw/master/lines/line_14.json"
+    },
+    {
+      "name": "蔡家 老刘备线路",
+      "url": "https://gitee.com/ckw1983/fq-agent-api/raw/master/lines/line_04.json"
+    },
+    {
+      "name": "蔡家 香雅晴备用",
+      "url": "https://gitee.com/ckw1983/fq-agent-api/raw/master/lines/line_15.json"
+    },
+    {
+      "name": "蔡家 摸鱼备用",
+      "url": "https://gitee.com/ckw1983/fq-agent-api/raw/master/lines/line_09.json"
+    },
+    {
+      "name": "蔡家 老刘备备用",
+      "url": "https://gitee.com/ckw1983/fq-agent-api/raw/master/lines/line_10.json"
     }
   ]
 }
