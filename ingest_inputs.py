@@ -42,7 +42,7 @@ import urllib.parse
 BASE = os.path.dirname(os.path.abspath(__file__))
 MAIN = os.path.join(BASE, "影视仓接口汇总_有效.json")
 ALIAS = os.path.join(BASE, "yingshicang.json")
-MULTI_FILE = os.path.join(BASE, "inputs", "multi_warehouse.txt")
+INPUTS_DIR = os.path.join(BASE, "inputs")
 VOD_DIR = os.path.join(BASE, "inputs", "vod")
 
 
@@ -87,25 +87,37 @@ def _extract_from_json_text(text):
         if isinstance(url, str) and url.startswith(("http://", "https://")):
             out.append((url.strip(), str(name).strip() if name else ""))
 
+    def pick(d):
+        """兼容常见多仓字段名：url/api/sourceUrl/source_url/link + name/sourceName/title"""
+        u = (d.get("url") or d.get("api") or d.get("sourceUrl")
+             or d.get("source_url") or d.get("link"))
+        n = (d.get("name") or d.get("sourceName")
+             or d.get("source_name") or d.get("title") or "")
+        return u, n
+
     def walk(obj):
         if isinstance(obj, dict):
             if "urls" in obj and isinstance(obj["urls"], list):
                 for it in obj["urls"]:
                     if isinstance(it, dict):
-                        take(it.get("url") or it.get("api"), it.get("name", ""))
+                        take(*pick(it))
                     else:
                         take(it)
             elif "sites" in obj and isinstance(obj["sites"], list):
                 # 这是单个点播源配置，不是多仓；由上层把订阅地址本身当一条
                 return
             else:
+                # 兼容 {"storeHouse":[{"sourceName":..., "sourceUrl":...}]} 等自定义键名
+                u, n = pick(obj)
+                if u:
+                    take(u, n)
                 for v in obj.values():
                     if isinstance(v, (dict, list)):
                         walk(v)
         elif isinstance(obj, list):
             for it in obj:
                 if isinstance(it, dict):
-                    take(it.get("url") or it.get("api"), it.get("name", ""))
+                    take(*pick(it))
                 elif isinstance(it, str):
                     take(it)
                 elif isinstance(it, (dict, list)):
@@ -203,12 +215,19 @@ def collect_candidates(timeout=20):
 
     # ---- 输入口 A：多仓订阅地址 ----
     multi_urls = []
-    if os.path.exists(MULTI_FILE):
-        with open(MULTI_FILE, encoding="utf-8-sig") as f:
-            for line in f:
-                s = line.strip()
-                if s and not s.startswith("#"):
-                    multi_urls.append(s)
+    # 扫描 inputs/ 下全部 .txt 文件（数量不限、文件名随意，避免改名后输入口失效）
+    if os.path.isdir(INPUTS_DIR):
+        for fn in sorted(os.listdir(INPUTS_DIR)):
+            if not fn.lower().endswith(".txt"):
+                continue
+            p = os.path.join(INPUTS_DIR, fn)
+            if not os.path.isfile(p):
+                continue
+            with open(p, encoding="utf-8-sig") as f:
+                for line in f:
+                    s = line.strip()
+                    if s and not s.startswith("#"):
+                        multi_urls.append(s)
     env_multi = os.environ.get("MULTI_WAREHOUSE_URL", "").strip()
     if env_multi:
         for s in re.split(r"[\s,;，；]+", env_multi):
