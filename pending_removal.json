@@ -1,15 +1,5 @@
 {
-  "updated": "2026-12-31 05:40:08",
+  "updated": "2026-12-31 05:47:48",
   "rule": "连续 3 次检查无效才删除；第 1 次名字加 待测·、第 2 次换 待删·、第 3 次删除；恢复有效则计数清零并剥标",
-  "items": [
-    {
-      "url": "https://raw.githubusercontent.com/DHB448/KSJ2/main/inputs/vod/README.txt",
-      "name": "点播源·README",
-      "why": "死链/404",
-      "strikes": 2,
-      "probe_strikes": 0,
-      "first_fail": "2026-12-31 05:36:33",
-      "last_fail": "2026-12-31 05:40:08"
-    }
-  ]
+  "items": []
 }
