@@ -1,15 +1,5 @@
 {
-  "updated": "2026-12-31 09:20:16",
+  "updated": "2027-01-01 02:32:30",
   "rule": "连续 3 次检查无效才删除；第 1 次名字加 待测·、第 2 次换 待删·、第 3 次删除；恢复有效则计数清零并剥标",
-  "items": [
-    {
-      "url": "https://jihulab.com/ymz1231/xymz/-/raw/main/ymshaoer",
-      "name": "🌈少儿频道",
-      "why": "站点级：spider 下载失败 429",
-      "strikes": 0,
-      "probe_strikes": 1,
-      "first_fail": "2026-12-31 09:20:16",
-      "last_fail": "2026-12-31 09:20:16"
-    }
-  ]
+  "items": []
 }
