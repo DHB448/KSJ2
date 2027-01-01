@@ -71,9 +71,9 @@ Actions →「影视仓接口定期检查」→ Run workflow → 在 `vod_json` 
 
 ## 自托管目录 `inputs/cai/`（蔡家多仓镜像）
 
-`inputs/蔡J.txt` 展开出的 16 份蔡家单仓配置，以及它们引用的 8 个 spider 依赖（7 个 `.jar` + 1 个 `.zip`），已一并镜像到 `inputs/cai/`，清单中的这 16 条也改为本仓库的 GitHub raw 地址。各配置里的 `spider` 已改成相对路径 `./<文件名>;md5;<原md5>`，指向同目录的依赖文件，因此不再依赖蔡家源站的 jar 下载地址。
+`inputs/蔡J.txt` 展开出的 16 份蔡家单仓配置，以及它们引用的 8 个 spider 依赖（7 个 `.jar` + 1 个 `.zip`），已一并镜像到 `inputs/cai/`，清单中的这 16 条改为本仓库的 **Gitee 镜像 raw 地址**（`https://gitee.com/the-cold-wind-howls/ksj2/raw/master/inputs/cai/...`）。各配置里的 `spider` 已改成相对路径 `./<文件名>;md5;<原md5>`，指向同目录的依赖文件，因此既不再依赖蔡家源站，也避免了 `raw.githubusercontent.com` 在国内下载 2~3MB 大 jar 时超时。
 
-`ingest_inputs.py` 展开 `inputs/蔡J.txt` 时会自动把**已在 `inputs/cai/` 镜像的源站地址**映射回本仓库 raw 地址（按 URL 去重，不会重复添加）；如果蔡家上游以后新增尚未镜像的线路，仍会按源站地址正常展开加入。若要一并自托管新线路，把对应配置和 spider 放进 `inputs/cai/`、把配置里的 spider 改成 `./<文件名>` 并更新两份清单即可。
+`ingest_inputs.py` 展开 `inputs/蔡J.txt` 时会自动把**已在 `inputs/cai/` 镜像的源站地址**映射回上述 Gitee 镜像 raw 地址（按 URL 去重，不会重复添加）；如果蔡家上游以后新增尚未镜像的线路，仍会按源站地址正常展开加入。若要一并自托管新线路，把对应配置和 spider 放进 `inputs/cai/`、把配置里的 spider 改成 `./<文件名>` 并更新两份清单即可。
 
 本地调试（不写文件）：
 
