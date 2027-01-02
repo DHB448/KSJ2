@@ -1,5 +1,24 @@
 {
-  "updated": "2027-01-01 02:32:30",
+  "updated": "2027-01-02 05:59:06",
   "rule": "连续 3 次检查无效才删除；第 1 次名字加 待测·、第 2 次换 待删·、第 3 次删除；恢复有效则计数清零并剥标",
-  "items": []
+  "items": [
+    {
+      "url": "https://17264.kstore.space/哈基米.png",
+      "name": "🐈哈基米",
+      "why": "站点级：spider 下载失败 567",
+      "strikes": 0,
+      "probe_strikes": 1,
+      "first_fail": "2027-01-02 05:59:06",
+      "last_fail": "2027-01-02 05:59:06"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/DHB448/KSJ2/main/inputs/vod/010201.json",
+      "name": "点播源·010201",
+      "why": "站点级：spider 下载失败 404",
+      "strikes": 0,
+      "probe_strikes": 1,
+      "first_fail": "2027-01-02 05:59:06",
+      "last_fail": "2027-01-02 05:59:06"
+    }
+  ]
 }

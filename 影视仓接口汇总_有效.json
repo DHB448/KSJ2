@@ -53,7 +53,7 @@
       "url": "https://szyyds.cn/tv/x.json"
     },
     {
-      "name": "🐈哈基米",
+      "name": "待测·🐈哈基米",
       "url": "https://17264.kstore.space/哈基米.png"
     },
     {
@@ -175,6 +175,10 @@
     {
       "name": "蔡家 老刘备备用",
       "url": "https://gitee.com/the-cold-wind-howls/ksj2/raw/master/inputs/cai/line_10.json"
+    },
+    {
+      "name": "待测·点播源·010201",
+      "url": "https://raw.githubusercontent.com/DHB448/KSJ2/main/inputs/vod/010201.json"
     }
   ]
 }
