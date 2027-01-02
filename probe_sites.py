@@ -364,7 +364,12 @@ def probe(item, timeout=25, deep=True):
             continue
         if api.startswith("csp_"):
             bare = api[4:].split("#")[0]
-            if bare and bare not in cls:
+            # 影视仓 csp_ 前缀常对应 jar 中带 Parser/Impl 等后缀的类，
+            # 例如 cluntop 官方 box.json 的 csp_XBPQ 对应 pg.jar 里的 XBPQParser。
+            # 先精确匹配，再按前缀匹配（bare >= 3 字符，避免泛化误判）。
+            hit = bool(bare and (bare in cls or (
+                len(bare) >= 3 and any(c.startswith(bare) for c in cls))))
+            if not hit:
                 miss.append(bare)
             else:
                 need.append(bare)
