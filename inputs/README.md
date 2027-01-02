@@ -43,6 +43,8 @@ Actions →「影视仓接口定期检查」→ Run workflow → 在 `vod_json` 
 
 > ⚠️ **最容易踩的坑：文件名不要重复。** 在 GitHub 网页上传时如果反复用同一个文件名（比如一直叫 `README.txt`），会直接覆盖旧文件，看起来就像"只能加一个"。每次上传请用不同的名字，或用上面的网页粘贴方式（自动带时间戳）。
 
+自托管依赖提醒：若配置里的 `spider` 写的是相对路径（如 `./pg.jar`、`./spider.jar`），必须把对应 jar 放在**与配置文件同一目录**。`inputs/vod/010201.json` 用 `./pg.jar`（CLUNTOP 官方 jar，已自托管为 `inputs/vod/pg.jar`），`inputs/vod/66.json` 用 `./spider.jar`。`ingest_inputs.py` 的 `_mirror_map()` 会优先把输入口 B 的候选映射为 Gitee 镜像 raw 地址（镜像未同步时回退 GitHub raw），因此清单里的自托管点播源走国内线路，大 jar 不会超时。
+
 配置示例：
 
 ```json

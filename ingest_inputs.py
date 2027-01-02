@@ -38,6 +38,7 @@ import re
 import subprocess
 import sys
 import urllib.parse
+import urllib.request
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 MAIN = os.path.join(BASE, "影视仓接口汇总_有效.json")
@@ -234,6 +235,32 @@ def _local_cai_map(url):
     return GITEE_RAW + "inputs/cai/" + urllib.parse.quote(fn)
 
 
+def _mirror_map(url):
+    """把本仓库 GitHub raw 的候选优先映射为 Gitee 镜像 raw 地址。
+
+    国内访问 gitee 镜像 raw 比 raw.githubusercontent.com 快约 4~5 倍，
+    大 spider jar（如 4.5MB 的 pg.jar）不会在影视仓客户端超时。
+    镜像尚未同步的新文件（HEAD 非 200）保留 GitHub raw，避免误丢弃。
+    """
+    raw_base = _github_raw_base()
+    if not raw_base or not url.startswith(raw_base):
+        return url
+    rel = urllib.parse.unquote(url[len(raw_base):])
+    p = os.path.join(BASE, *rel.split("/"))
+    if not os.path.isfile(p):
+        return url
+    target = GITEE_RAW + urllib.parse.quote(rel)
+    try:
+        req = urllib.request.Request(target, method="HEAD",
+                                     headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=8) as r:
+            if r.status == 200:
+                return target
+    except Exception:
+        pass
+    return url
+
+
 def save_vod_json_input(content):
     """把网页输入的 JSON 配置内容保存为 inputs/vod/custom_<ts>.json"""
     text = content.strip()
@@ -333,6 +360,7 @@ def collect_candidates(timeout=20):
     seen = set()
     uniq = []
     for url, name, tag in cands:
+        url = _mirror_map(url)
         if url not in seen:
             seen.add(url)
             uniq.append((url, name, tag))
