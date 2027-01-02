@@ -53,10 +53,6 @@
       "url": "https://szyyds.cn/tv/x.json"
     },
     {
-      "name": "待删·🐈哈基米",
-      "url": "https://17264.kstore.space/哈基米.png"
-    },
-    {
       "name": "🥥凯速潇洒线路",
       "url": "https://9877.kstore.space/sun.json"
     },
@@ -177,7 +173,7 @@
       "url": "https://gitee.com/the-cold-wind-howls/ksj2/raw/master/inputs/cai/line_10.json"
     },
     {
-      "name": "待删·点播源·010201",
+      "name": "点播源·010201",
       "url": "https://raw.githubusercontent.com/DHB448/KSJ2/main/inputs/vod/010201.json"
     }
   ]
